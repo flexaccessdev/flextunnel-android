@@ -26,6 +26,13 @@ object FlextunnelNative {
      */
     @JvmStatic external fun init(context: Context)
 
+    /**
+     * The protocol this library speaks. A client reaches a server only when it
+     * matches the server's `flextunnel --version` ("flextunnel 0.0.116
+     * (protocol 14)"), whatever the two core releases are; the footer shows it.
+     */
+    @JvmStatic external fun protocolVersion(): Int
+
     /** `{"created":…,"public_key":"ed25519-pub:…","secret_key":"ed25519-sec:…"}`. */
     @JvmStatic external fun generateClientKey(): String
 

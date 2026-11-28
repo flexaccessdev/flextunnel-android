@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.flexaccess.flextunnel.BuildConfig
+import dev.flexaccess.flextunnel.FlextunnelNative
 import dev.flexaccess.flextunnel.SessionManager
 import dev.flexaccess.flextunnel.SessionState
 import dev.flexaccess.flextunnel.tunnelcore.Destination
@@ -90,7 +91,7 @@ fun HomeScreen(
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = ScreenPadding) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("home"), contentPadding = ScreenPadding) {
             item {
                 SessionCard(
                     state = state,
@@ -148,7 +149,7 @@ fun HomeScreen(
                 HorizontalDivider()
             }
             item {
-                Footnote("Flextunnel ${BuildConfig.VERSION_NAME} · core ${BuildConfig.FLEXTUNNEL_CORE_VERSION} · alpha")
+                Footnote("Flextunnel ${BuildConfig.VERSION_NAME} · core ${BuildConfig.FLEXTUNNEL_CORE_VERSION} · protocol ${FlextunnelNative.protocolVersion()} · alpha")
             }
         }
     }
