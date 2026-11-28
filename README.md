@@ -25,32 +25,17 @@ The iOS client is [flextunnel-ios](https://github.com/flexaccessdev/flextunnel-i
 Unlike it, this app has no in-app browser, and doesn't need one. iOS browsers
 have no SOCKS5 proxy setting, no add-ons that could add one, and no well-known
 browser app supports a SOCKS5 proxy, so flextunnel-ios brings its own. On
-Android, Firefox can use the app's proxy through the FoxyProxy add-on
-([setup](docs/socks5-browsers.md)).
+Android, Firefox can use the app's proxy through the FoxyProxy add-on.
 
-## Setup
+## User guide
 
-1. **Settings → Auth key → Manage**: generate a key (or paste one from another
-   device) and choose it. Put its public key (`ed25519-pub:…`, copy from the key
-   list) in each server's authorized keys file.
-2. **Destinations → +**: a name (one DNS label, e.g. `machine1`) and the node id
-   the server prints. `machine1.localhost.flextunnel.internal:<port>` then
-   reaches that port on the server itself. Optional routes (domains, IP ranges)
-   send more hosts through it; the server must route them too. *Fetch from
-   server* fills in the server's own lists.
-3. **Port forwards → +** (optional): e.g. local `2222` →
-   `machine1.localhost.flextunnel.internal:22`, then SSH to `127.0.0.1:2222` from
-   any app.
-4. **Start**. Nothing connects until something is sent to a destination.
-
-## Using the SOCKS5 proxy
-
-Point a client at `127.0.0.1:<port>` (SOCKS5, no password) with names resolved
-through the proxy (remote DNS / socks5h): `*.localhost.flextunnel.internal` and
-the routed domains exist only on the far side. Hosts no destination routes
-connect directly from the phone. Any app on the phone can use the proxy and the
-forwards while the session is on. Browser setup (Firefox + FoxyProxy), other
-apps and port forwards: [docs/socks5-browsers.md](docs/socks5-browsers.md).
+Installing (signing the unsigned release APK), setting up the auth key,
+destinations and port forwards, and using the SOCKS5 proxy from Firefox +
+FoxyProxy and other apps are covered by the guide at
+<https://flexaccess.dev/flextunnel/android>:
+[install](https://flexaccess.dev/flextunnel/android#install),
+[setup](https://flexaccess.dev/flextunnel/android#setup),
+[the SOCKS5 proxy](https://flexaccess.dev/flextunnel/android#socks5-proxy).
 
 ## Build
 
@@ -85,6 +70,12 @@ Release builds: `scripts/build-release-apk.sh` (signed APK, `--bundle` for an AA
   `crates/flextunnel-ffi/src/android.rs`), `TunnelService` (the session's
   foreground service), the stores (`ProfileStore`, `AuthKeyStore`, secrets
   sealed under an AndroidKeyStore key), and the Compose UI.
+
+## Development docs
+
+- [docs/e2e.md](docs/e2e.md) — the end-to-end tests: `scripts/e2e.sh` against
+  throwaway servers on this machine.
+- [docs/roadmap.md](docs/roadmap.md) — what is planned or still to try.
 
 ## License
 
