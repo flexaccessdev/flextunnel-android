@@ -8,3 +8,4 @@
 - the session is a `specialUse` foreground service with an ongoing notification — what keeps the SOCKS5 port and the forwards serving in the background. Don't move it to `dataSync` (capped at 6 h a day from Android 15).
 - after changes run `./gradlew :tunnelcore:test :app:testDebugUnitTest assembleDebug` (JDK 17).
 - give new controls a `Modifier.testTag`.
+- user guides live on flexaccess.dev, not here: the Android app's guide is https://flexaccess.dev/flextunnel/android (source: `../flexaccess.dev/src/guides/flextunnel/android.tsx`), and the in-app help (`ui/BrowserHelpScreen.kt`) is a short copy of its SOCKS5 section. After a user-facing change (a label, a setting, setup, the proxy or forwards, the release/install path), check whether that guide needs updating. Development docs (build, e2e, roadmap) stay in this repo's README and docs/.

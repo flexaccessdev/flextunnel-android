@@ -25,7 +25,9 @@ import dev.flexaccess.flextunnel.SessionManager
 
 /**
  * How to point a browser (or another app) at the session: the short version
- * of the repo's docs/socks5-browsers.md — keep the two in step.
+ * of the user guide's https://flexaccess.dev/flextunnel/android#socks5-proxy
+ * (source: ../flexaccess.dev/src/guides/flextunnel/android.tsx) — keep the two
+ * in step.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

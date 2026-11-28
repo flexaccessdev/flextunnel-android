@@ -2,7 +2,7 @@
 
 ## More browsers
 
-[socks5-browsers.md](socks5-browsers.md) covers the setup confirmed on a device
+The [user guide](https://flexaccess.dev/flextunnel/android#socks5-proxy) covers the setup confirmed on a device
 (Firefox + FoxyProxy). Candidates from a web survey (2026-11), **not tried yet**:
 
 - Firefox Beta and Nightly have `about:config` (release doesn't, Mozilla bug
@@ -21,4 +21,5 @@
 
 To do: try them on the emulator against `scripts/e2e.sh`'s server
 (e.g. `http://e2e.localhost.flextunnel.internal:<port>/`), then add the ones
-that work to socks5-browsers.md and the help screen (`ui/BrowserHelpScreen.kt`).
+that work to the user guide (`../flexaccess.dev/src/guides/flextunnel/android.tsx`)
+and the help screen (`ui/BrowserHelpScreen.kt`).
