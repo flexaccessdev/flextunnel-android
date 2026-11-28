@@ -6,11 +6,13 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -56,6 +58,20 @@ class ScreensE2eTest {
     @After
     fun tearDown() {
         stopAndWait()
+    }
+
+    /**
+     * The footer shows the protocol the user compares with the server's
+     * `flextunnel --version`; the connect tests prove it matches the e2e servers'.
+     */
+    @Test
+    fun theFooterShowsTheProtocolVersion() {
+        E2e.reset(SITE)
+        val protocol = FlextunnelNative.protocolVersion()
+        assertTrue(protocol > 0)
+        val expected = "Flextunnel ${BuildConfig.VERSION_NAME} · core ${BuildConfig.FLEXTUNNEL_CORE_VERSION} · protocol $protocol · alpha"
+        compose.onNodeWithTag("home").performScrollToNode(hasText(expected))
+        compose.onNodeWithText(expected).assertExists()
     }
 
     /** The home screen lists the destinations, and the editor checks a new one against the others before saving it. */
