@@ -1,20 +1,25 @@
 package dev.flexaccess.flextunnel.tunnelcore
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FfiJsonTest {
-    private val dest = Destination("1", "m1", "a".repeat(64), listOf("*.corp"), listOf("10.0.0.0/8"))
+    private val pin = "SHA384:" + "A".repeat(64)
+    private val dest = Destination("1", "m1", "a".repeat(64), pin, listOf("*.corp"), listOf("10.0.0.0/8"))
 
     @Test fun configCarriesTheFixedSocksPortOrNull() {
-        val on = JSONObject(FfiJson.config("ed25519-sec:x", SessionSettings(socksPort = 1085), null, listOf(dest)))
+        val on = JSONObject(FfiJson.config("mldsa87-sec:x", SessionSettings(socksPort = 1085), null, listOf(dest)))
         assertEquals(1085, on.getInt("socks_port"))
         assertTrue(on.isNull("relay_auth_token"))
-        assertEquals("m1", on.getJSONArray("destinations").getJSONObject(0).getString("name"))
-        val off = JSONObject(FfiJson.config("ed25519-sec:x", SessionSettings(socksEnabled = false), "t", listOf(dest)))
+        val sent = on.getJSONArray("destinations").getJSONObject(0)
+        assertEquals("m1", sent.getString("name"))
+        assertEquals(pin, sent.getString("server_fingerprint"))
+        val off = JSONObject(FfiJson.config("mldsa87-sec:x", SessionSettings(socksEnabled = false), "t", listOf(dest)))
         assertTrue(off.isNull("socks_port"))
         assertEquals("t", off.getString("relay_auth_token"))
     }
@@ -23,12 +28,13 @@ class FfiJsonTest {
     @Test fun quicAddrDiscoveryGoesOnlyWithCustomRelays() {
         val defaults = SessionSettings(relayQuicAddrDiscovery = false)
         assertTrue(JSONObject(FfiJson.config("k", defaults, null, listOf(dest))).isNull("relay_quic_addr_discovery"))
-        assertTrue(JSONObject(FfiJson.routesRequest("k", "n", defaults, null)).isNull("relay_quic_addr_discovery"))
+        assertTrue(JSONObject(FfiJson.routesRequest("k", "n", pin, defaults, null)).isNull("relay_quic_addr_discovery"))
         val custom = SessionSettings(relayUrls = listOf("https://r/"))
         for (on in listOf(true, false)) {
             val s = custom.copy(relayQuicAddrDiscovery = on)
             assertEquals(on, JSONObject(FfiJson.config("k", s, "t", listOf(dest))).getBoolean("relay_quic_addr_discovery"))
-            val req = JSONObject(FfiJson.routesRequest("k", "n", s, "t"))
+            val req = JSONObject(FfiJson.routesRequest("k", "n", pin, s, "t"))
+            assertEquals(pin, req.getString("server_fingerprint"))
             assertEquals(on, req.getBoolean("relay_quic_addr_discovery"))
             assertEquals("https://r/", req.getJSONArray("relay_urls").getString(0))
         }
@@ -41,6 +47,8 @@ class FfiJsonTest {
 
     @Test fun modelRoundTrips() {
         assertEquals(dest, Destination.fromJson(dest.toJson()))
+        // No migrations: a destination saved before fingerprints doesn't load.
+        assertThrows(JSONException::class.java) { Destination.fromJson(dest.toJson().apply { remove("server_fingerprint") }) }
         val f = PortForward("f", "ssh", 2222, "h", 22, enabled = false)
         assertEquals(f, PortForward.fromJson(f.toJson()))
         val s = SessionSettings(false, 1090, listOf("https://r/"), relayQuicAddrDiscovery = false, authKeyId = "k")
@@ -64,5 +72,22 @@ class FfiJsonTest {
         assertEquals(ConnPath("relay", "Relay https://r/", true), path.paths.single())
         assertEquals(RelayHealth("https://r/", null, null), path.customRelays.single())
         assertEquals(listOf("*.corp") to listOf("10.0.0.0/8"), Snapshots.serverRoutes("""{"routed_domains":["*.corp"],"routed_cidrs":["10.0.0.0/8"]}"""))
+    }
+
+    /** The core's "Authentication failed" is told apart: another key proven, or this device's refused. */
+    @Test fun routesFailureSaysWhichSideRefused() {
+        assertTrue(
+            Snapshots.routesFailure(
+                "Authentication failed: the server did not prove the key this client pins for it ($pin); check …",
+            ).startsWith("The server did not prove the key this fingerprint names."),
+        )
+        assertTrue(
+            Snapshots.routesFailure("Authentication failed: public-key authentication failed")
+                .startsWith("The server refused this device's key."),
+        )
+        // The server's other rejections are not about this device's key.
+        val blocked = "Authentication failed: node id is blocklisted (duplicate id previously detected)"
+        assertEquals(blocked, Snapshots.routesFailure(blocked))
+        assertEquals("timed out", Snapshots.routesFailure("timed out"))
     }
 }

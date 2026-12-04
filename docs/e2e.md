@@ -24,15 +24,15 @@ One run at a time: a second one, while the first is going, stops at once
 | Piece | Where |
 | --- | --- |
 | The app and the tests | the MBP's emulator, `emulator-5554`, through the MBP's adb server (`ANDROID_ADB_SERVER_PORT=15037`, see `../devtools/claude/android.md`) |
-| Three servers | this machine, as plain processes: the release binary of the pinned core tag (`flextunnel.releaseTag` in `gradle.properties`) for its OS and CPU, a fresh identity each and one fresh client key |
+| Three servers | this machine, as plain processes: the release binary of the pinned core tag (`flextunnel.releaseTag` in `gradle.properties`) for its OS and CPU, a fresh identity and authentication key each (the tests pin each key's fingerprint) and one fresh client key |
 | The fixture site | `python -m http.server` on this machine's loopback, serving `scripts/e2e/fixtures` |
 | The control endpoint | `scripts/e2e/control.py` on this machine's loopback: stops and restarts two of the servers, and serves their logs |
 
 The servers and the app speak one protocol version and keep no backward
 compatibility, so the servers are the release of the tag the app's
 libflextunnel comes from: `flextunnel-<os>-<arch>` (linux-amd64, linux-arm64 or
-macos-arm64), and `flexaccess-keys` at the tag that release's `Cargo.toml`
-names. Each is downloaded once per tag into `build/e2e/releases` and checked
+macos-arm64), and `flexaccess-keys` at the tag that release's `Cargo.lock`
+resolves (it comes in through flexaccess-iroh). Each is downloaded once per tag into `build/e2e/releases` and checked
 against the sha256 digest GitHub reports for the asset. With
 `FLEXTUNNEL_LOCAL_JNILIBS=1` the app links the local core build, so the servers
 are built from the sibling `../flextunnel` working tree instead (into
@@ -82,12 +82,18 @@ Without the arguments the script passes, every test skips, so a plain
   use`) while the rest serve;
 - a settings change restarts a running session (the proxy moves port);
 - a taken SOCKS5 port fails the start;
-- a server's routes are fetched with no session;
+- a saved forward whose destination no longer loads is left out, and stays out
+  after a destination of that name is added again and the store reloaded;
+- a server's routes are fetched with no session, and refused from a server
+  that proves another key than the fingerprint given;
 - custom relays, with QUIC address discovery off or on, reach the session.
 
 `ScreensE2eTest`, the screens (Compose test rule):
-- the destination editor refuses a name already taken, then saves;
-- "Fetch from server" fills a new destination's routes from its server;
+- the destination editor refuses a missing or malformed server key
+  fingerprint and a name already taken, then saves;
+- "Fetch from server" says so when the server proves another key than the
+  fingerprint entered, leaving the routes typed, then fills a new
+  destination's routes from its server;
 - the forward editor refuses a host no destination routes; a forward to a
   loopback name serves once Start is tapped, the rows showing it listening and
   the destination connected; Stop ends the session;

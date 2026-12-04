@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The auth-key manager: the app's shared, named ed25519 keys, with generate,
+ * The auth-key manager: the app's shared, named ML-DSA-87 keys, with generate,
  * import (paste a secret from another device), rename, copy, and delete.
  * Public keys show unmasked (they are not secrets); secrets never render —
  * export copies straight to the clipboard, behind a confirmation.
@@ -266,7 +266,7 @@ private fun ImportDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> U
                 OutlinedTextField(
                     value = secret,
                     onValueChange = { secret = it },
-                    label = { Text("ed25519-sec:…") },
+                    label = { Text("mldsa87-sec:…") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

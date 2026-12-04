@@ -28,7 +28,9 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
     private val _destinations = MutableStateFlow(readList(KEY_DESTINATIONS) { Destination.fromJson(it) })
     val destinations: StateFlow<List<Destination>> = _destinations.asStateFlow()
 
-    private val _forwards = MutableStateFlow(readList(KEY_FORWARDS) { PortForward.fromJson(it) })
+    private val _forwards = MutableStateFlow(
+        Rules.routedForwards(readList(KEY_FORWARDS) { PortForward.fromJson(it) }, _destinations.value),
+    )
     val forwards: StateFlow<List<PortForward>> = _forwards.asStateFlow()
 
     private val _settings = MutableStateFlow(
@@ -136,8 +138,17 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
         return null
     }
 
+    /**
+     * The forwards go with the destinations, in one commit: the ones left out
+     * on load ([Rules.routedForwards]) must not come back once a destination
+     * makes their host routed again.
+     */
     private fun writeDestinations(next: List<Destination>): String? {
-        if (!prefs.edit().putString(KEY_DESTINATIONS, JSONArray(next.map { it.toJson() }).toString()).commit()) {
+        val committed = prefs.edit()
+            .putString(KEY_DESTINATIONS, JSONArray(next.map { it.toJson() }).toString())
+            .putString(KEY_FORWARDS, JSONArray(_forwards.value.map { it.toJson() }).toString())
+            .commit()
+        if (!committed) {
             return "Couldn't save the destinations."
         }
         _destinations.value = next

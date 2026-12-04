@@ -18,6 +18,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,11 +80,13 @@ private fun Field(
     number: Boolean = false,
     singleLine: Boolean = true,
     enabled: Boolean = true,
+    monospace: Boolean = false,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
+        textStyle = if (monospace) LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace) else LocalTextStyle.current,
         enabled = enabled,
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 2,
@@ -97,6 +101,7 @@ fun DestinationEditScreen(manager: SessionManager, id: String?, onDone: () -> Un
     val existing = remember(id) { id?.let { i -> manager.profiles.destinations.value.firstOrNull { it.id == i } } }
     var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
     var nodeId by rememberSaveable { mutableStateOf(existing?.serverNodeId ?: "") }
+    var fingerprint by rememberSaveable { mutableStateOf(existing?.serverFingerprint ?: "") }
     var domains by rememberSaveable { mutableStateOf(existing?.routedDomains?.joinToString("\n") ?: "") }
     var cidrs by rememberSaveable { mutableStateOf(existing?.routedCidrs?.joinToString("\n") ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -109,6 +114,7 @@ fun DestinationEditScreen(manager: SessionManager, id: String?, onDone: () -> Un
             id = existing?.id ?: UUID.randomUUID().toString(),
             name = name,
             serverNodeId = nodeId,
+            serverFingerprint = fingerprint,
             routedDomains = Rules.splitRules(domains),
             routedCidrs = Rules.splitRules(cidrs),
         )
@@ -124,6 +130,11 @@ fun DestinationEditScreen(manager: SessionManager, id: String?, onDone: () -> Un
         Field(name, { name = it }, "Name (one DNS label, e.g. machine1)", "name")
         Footnote("Reach the server's own ports as ${(name.ifBlank { "<name>" }).lowercase()}.localhost.flextunnel.internal.")
         Field(nodeId, { nodeId = it.trim() }, "Server node id", "nodeId")
+        Field(fingerprint, { fingerprint = it.trim() }, "Server key fingerprint (SHA384:…)", "fingerprint", monospace = true)
+        Footnote(
+            "The server shows its node id and key fingerprint at startup. This phone connects only to a server " +
+                "that proves the key behind the fingerprint.",
+        )
         SectionTitle("Routes (optional)")
         Footnote(
             "Further hosts the SOCKS5 proxy and the forwards send through this server — the server must route " +
@@ -134,15 +145,15 @@ fun DestinationEditScreen(manager: SessionManager, id: String?, onDone: () -> Un
         Field(cidrs, { cidrs = it }, "IP ranges: 10.0.0.0/8, one address", "cidrs", singleLine = false, enabled = !fetching)
         OutlinedButton(
             modifier = Modifier.testTag("fetchRoutes"),
-            enabled = !fetching && nodeId.isNotBlank(),
+            enabled = !fetching && nodeId.isNotBlank() && Rules.isFingerprint(fingerprint),
             onClick = {
                 fetching = true
-                val requested = nodeId
+                val requested = nodeId to fingerprint
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { manager.fetchServerRoutes(requested) }
+                    val result = withContext(Dispatchers.IO) { manager.fetchServerRoutes(requested.first, requested.second) }
                     fetching = false
-                    // The answer is for the id asked about; dropped if it was edited since.
-                    if (nodeId != requested) return@launch
+                    // The answer is for the server and key asked about; dropped if either was edited since.
+                    if ((nodeId to fingerprint) != requested) return@launch
                     result.onSuccess { (d, c) ->
                         domains = d.joinToString("\n")
                         cidrs = c.joinToString("\n")
@@ -150,7 +161,13 @@ fun DestinationEditScreen(manager: SessionManager, id: String?, onDone: () -> Un
                 }
             },
         ) { Text(if (fetching) "Asking the server…" else "Fetch from server") }
-        Footnote("Fills the routes with the server's own lists, using the auth key and relays from Settings.")
+        Footnote(
+            if (nodeId.isBlank() || !Rules.isFingerprint(fingerprint)) {
+                "Enter the server node id and key fingerprint to fetch the server's own lists."
+            } else {
+                "Fills the routes with the server's own lists, using the auth key and relays from Settings."
+            },
+        )
         if (existing != null) {
             TextButton(onClick = { confirmDelete = true }) { Text("Delete destination", color = MaterialTheme.colorScheme.error) }
         }

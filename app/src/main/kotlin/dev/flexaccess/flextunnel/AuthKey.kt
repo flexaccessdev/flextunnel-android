@@ -4,8 +4,8 @@ import org.json.JSONObject
 
 /**
  * Client auth keypair primitives, via the native library. A secret key
- * ("ed25519-sec:…") authenticates this device to a server; its public key
- * ("ed25519-pub:…") is not a secret — it goes on the server's authorized_keys
+ * ("mldsa87-sec:…", an ML-DSA-87 key) authenticates this device to a server;
+ * its public key ("mldsa87-pub:…", about 3.5 KB of text) is not a secret — it goes on the server's authorized_keys
  * file, and it's re-derived from the secret whenever needed rather than
  * stored. Keys are never generated or parsed in Kotlin: the shared FlexAccess
  * key format is owned by the Rust side.
@@ -13,7 +13,7 @@ import org.json.JSONObject
 object AuthKey {
     data class Keypair(val secretKey: String, val publicKey: String)
 
-    /** A fresh ed25519 keypair; null only if the system RNG failed. */
+    /** A fresh ML-DSA-87 keypair; null only if the system RNG failed. */
     fun generate(): Keypair? {
         val obj = runCatching { JSONObject(FlextunnelNative.generateClientKey()) }.getOrNull() ?: return null
         val secret = obj.optString("secret_key", "")

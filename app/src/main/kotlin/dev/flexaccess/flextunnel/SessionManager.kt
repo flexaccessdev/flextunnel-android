@@ -82,14 +82,25 @@ class SessionManager(private val context: Context) {
     fun connPath(name: String): ConnPathSnapshot? = service?.connPath(name)?.let { Snapshots.connPath(it) }
 
     /**
-     * Ask the server [serverNodeId] what it routes, with the session's key and
-     * relays (no session needed). Blocks for seconds: off the main thread.
+     * Ask the server [serverNodeId] what it routes, once it has proven the key
+     * [serverFingerprint] names, with the session's key and relays (no session
+     * needed). Blocks for seconds: off the main thread. A failure's message is
+     * the one to show ([Snapshots.routesFailure]).
      */
-    fun fetchServerRoutes(serverNodeId: String): Result<Pair<List<String>, List<String>>> = runCatching {
+    fun fetchServerRoutes(serverNodeId: String, serverFingerprint: String): Result<Pair<List<String>, List<String>>> = runCatching {
         val key = selectedSecret() ?: throw IllegalStateException(NO_KEY)
-        val json = FlextunnelNative.fetchServerRoutes(
-            FfiJson.routesRequest(key, serverNodeId.trim(), profiles.settings.value, profiles.relayToken()),
+        val request = FfiJson.routesRequest(
+            key,
+            serverNodeId.trim(),
+            serverFingerprint.trim(),
+            profiles.settings.value,
+            profiles.relayToken(),
         )
+        val json = try {
+            FlextunnelNative.fetchServerRoutes(request)
+        } catch (e: IllegalStateException) {
+            throw IllegalStateException(Snapshots.routesFailure(e.message.orEmpty()), e)
+        }
         Snapshots.serverRoutes(json)
     }
 

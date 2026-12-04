@@ -1,7 +1,9 @@
 package dev.flexaccess.flextunnel
 
+import android.content.Context
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.flexaccess.flextunnel.E2e.CIDR
 import dev.flexaccess.flextunnel.E2e.CIDR_RANGE
 import dev.flexaccess.flextunnel.E2e.HOME_TEXT
@@ -23,6 +25,7 @@ import dev.flexaccess.flextunnel.E2e.startAndWait
 import dev.flexaccess.flextunnel.E2e.stopAndWait
 import dev.flexaccess.flextunnel.E2e.waitFor
 import dev.flexaccess.flextunnel.tunnelcore.PortForward
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -169,18 +172,65 @@ class SessionE2eTest {
         startAndWait()
     }
 
-    /** The server is asked what it routes, with no session running and before any destination names it. */
+    /**
+     * A saved forward whose destination no longer loads is left out on load,
+     * and stays out once a destination of that name is added again: the
+     * forwards are written with the destinations, so a restart doesn't bring
+     * it back. The stores here are fresh ones over the app's own files.
+     */
+    @Test
+    fun aForwardLeftWithoutItsDestinationStaysGone() {
+        E2e.reset()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val orphan = PortForward("orphan", "old", 18099, loopback(PLAIN), 22)
+        val prefs = context.getSharedPreferences("flextunnel-profiles", Context.MODE_PRIVATE)
+        // The app's own store keeps these in memory and only writes what it
+        // changes, so the files go back to what it last wrote, whatever happens.
+        val destinations = prefs.getString("destinations", null)
+        val forwards = prefs.getString("forwards", null)
+        try {
+            assertTrue(
+                prefs.edit()
+                    .putString("destinations", "[]")
+                    .putString("forwards", JSONArray().put(orphan.toJson()).toString())
+                    .commit(),
+            )
+            fun load() = ProfileStore(context, KeystoreSecretStore(context))
+
+            val loaded = load()
+            assertEquals(emptyList<PortForward>(), loaded.forwards.value)
+            assertNull(loaded.saveDestination(E2e.destination(PLAIN)))
+            assertEquals(emptyList<PortForward>(), load().forwards.value)
+        } finally {
+            prefs.edit().putString("destinations", destinations).putString("forwards", forwards).commit()
+        }
+    }
+
+    /**
+     * The server is asked what it routes, with no session running and before
+     * any destination names it, once it has proven the key its fingerprint
+     * names. One that proves another key is refused, saying so.
+     */
     @Test
     fun fetchServerRoutesAsksTheServerWithNoSession() {
         E2e.reset()
         assertTrue(manager.state.value !is SessionState.Running)
-        val (siteDomains, siteCidrs) = retry(E2e.CONNECT_TIMEOUT) { manager.fetchServerRoutes(E2e.siteNodeId).getOrThrow() }
+        // The site server proves its own key, not the cidr server's.
+        val refused = retry(E2e.CONNECT_TIMEOUT) {
+            val message = manager.fetchServerRoutes(E2e.siteNodeId, E2e.cidrFingerprint).exceptionOrNull()?.message
+            check(message != null && message.startsWith("The server did not prove")) { "not refused for its key: $message" }
+            message
+        }
+        assertTrue(refused, refused.contains("fingerprint"))
+        val (siteDomains, siteCidrs) = retry(E2e.CONNECT_TIMEOUT) {
+            manager.fetchServerRoutes(E2e.siteNodeId, E2e.siteFingerprint).getOrThrow()
+        }
         assertTrue(siteDomains.toString(), siteDomains.containsAll(listOf(SITE_HOST, "*.$SITE_HOST", "localhost")))
         assertEquals(emptyList<String>(), siteCidrs)
-        val (cidrDomains, cidrCidrs) = retry(E2e.CONNECT_TIMEOUT) { manager.fetchServerRoutes(E2e.cidrNodeId).getOrThrow() }
+        val (cidrDomains, cidrCidrs) = retry(E2e.CONNECT_TIMEOUT) { manager.fetchServerRoutes(E2e.cidrNodeId, E2e.cidrFingerprint).getOrThrow() }
         assertEquals(emptyList<String>(), cidrDomains)
         assertEquals(listOf(CIDR_RANGE), cidrCidrs)
-        val (plainDomains, plainCidrs) = retry(E2e.CONNECT_TIMEOUT) { manager.fetchServerRoutes(E2e.plainNodeId).getOrThrow() }
+        val (plainDomains, plainCidrs) = retry(E2e.CONNECT_TIMEOUT) { manager.fetchServerRoutes(E2e.plainNodeId, E2e.plainFingerprint).getOrThrow() }
         assertEquals(emptyList<String>(), plainDomains + plainCidrs)
         assertTrue(manager.state.value !is SessionState.Running)
     }
