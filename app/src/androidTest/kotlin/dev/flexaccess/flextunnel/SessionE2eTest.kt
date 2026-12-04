@@ -184,20 +184,26 @@ class SessionE2eTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val orphan = PortForward("orphan", "old", 18099, loopback(PLAIN), 22)
         val prefs = context.getSharedPreferences("flextunnel-profiles", Context.MODE_PRIVATE)
-        assertTrue(
-            prefs.edit()
-                .putString("destinations", "[]")
-                .putString("forwards", JSONArray().put(orphan.toJson()).toString())
-                .commit(),
-        )
-        fun load() = ProfileStore(context, KeystoreSecretStore(context))
+        // The app's own store keeps these in memory and only writes what it
+        // changes, so the files go back to what it last wrote, whatever happens.
+        val destinations = prefs.getString("destinations", null)
+        val forwards = prefs.getString("forwards", null)
+        try {
+            assertTrue(
+                prefs.edit()
+                    .putString("destinations", "[]")
+                    .putString("forwards", JSONArray().put(orphan.toJson()).toString())
+                    .commit(),
+            )
+            fun load() = ProfileStore(context, KeystoreSecretStore(context))
 
-        val loaded = load()
-        assertEquals(emptyList<PortForward>(), loaded.forwards.value)
-        assertNull(loaded.saveDestination(E2e.destination(PLAIN)))
-        assertEquals(emptyList<PortForward>(), load().forwards.value)
-        // Back to the app's own store, whose memory still matches its last write.
-        E2e.reset()
+            val loaded = load()
+            assertEquals(emptyList<PortForward>(), loaded.forwards.value)
+            assertNull(loaded.saveDestination(E2e.destination(PLAIN)))
+            assertEquals(emptyList<PortForward>(), load().forwards.value)
+        } finally {
+            prefs.edit().putString("destinations", destinations).putString("forwards", forwards).commit()
+        }
     }
 
     /**
