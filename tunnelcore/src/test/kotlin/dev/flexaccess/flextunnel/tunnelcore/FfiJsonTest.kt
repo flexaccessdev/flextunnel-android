@@ -81,7 +81,13 @@ class FfiJsonTest {
                 "Authentication failed: the server did not prove the key this client pins for it ($pin); check …",
             ).startsWith("The server did not prove the key this fingerprint names."),
         )
-        assertTrue(Snapshots.routesFailure("Authentication failed: unauthorized key").startsWith("The server refused this device's key."))
+        assertTrue(
+            Snapshots.routesFailure("Authentication failed: public-key authentication failed")
+                .startsWith("The server refused this device's key."),
+        )
+        // The server's other rejections are not about this device's key.
+        val blocked = "Authentication failed: node id is blocklisted (duplicate id previously detected)"
+        assertEquals(blocked, Snapshots.routesFailure(blocked))
         assertEquals("timed out", Snapshots.routesFailure("timed out"))
     }
 }

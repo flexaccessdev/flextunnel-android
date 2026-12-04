@@ -197,6 +197,15 @@ object Rules {
     }
 
     /**
+     * The [forwards] some destination in [destinations] routes. A forward with
+     * no route is invalid, so the saved ones are loaded through this: one left
+     * by a destination that did not load would otherwise block saving any
+     * destination (no change may strand a forward).
+     */
+    fun routedForwards(forwards: List<PortForward>, destinations: List<Destination>): List<PortForward> =
+        forwards.filter { routes(it.remoteHost, destinations) }
+
+    /**
      * Normalize [forward] and check it against [others] and the session: an
      * enabled forward's local port is unique among the enabled ones and not
      * the SOCKS5 port, and its host is routed by a destination.

@@ -108,6 +108,14 @@ class RulesTest {
         assertTrue(Rules.routes("anything", listOf(m1.copy(routedDomains = listOf("*")))))
     }
 
+    /** A saved forward no loaded destination routes is left out, so it can't block saving a destination. */
+    @Test fun forwardsWithoutARouteAreLeftOutOnLoad() {
+        val routed = PortForward("f1", "ssh", 2222, "m1.localhost.flextunnel.internal", 22)
+        val orphan = PortForward("f2", "db", 5432, "gone.localhost.flextunnel.internal", 5432)
+        assertEquals(listOf(routed), Rules.routedForwards(listOf(routed, orphan), listOf(m1)))
+        assertEquals(emptyList<PortForward>(), Rules.routedForwards(listOf(routed), emptyList()))
+    }
+
     @Test fun forwardsNeedARouteAndAFreePort() {
         val settings = SessionSettings(socksEnabled = true, socksPort = 1080)
         val ssh = PortForward("f1", "ssh", 2222, "m1.localhost.flextunnel.internal", 22)

@@ -28,7 +28,9 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
     private val _destinations = MutableStateFlow(readList(KEY_DESTINATIONS) { Destination.fromJson(it) })
     val destinations: StateFlow<List<Destination>> = _destinations.asStateFlow()
 
-    private val _forwards = MutableStateFlow(readList(KEY_FORWARDS) { PortForward.fromJson(it) })
+    private val _forwards = MutableStateFlow(
+        Rules.routedForwards(readList(KEY_FORWARDS) { PortForward.fromJson(it) }, _destinations.value),
+    )
     val forwards: StateFlow<List<PortForward>> = _forwards.asStateFlow()
 
     private val _settings = MutableStateFlow(
