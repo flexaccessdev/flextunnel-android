@@ -98,6 +98,20 @@ object Snapshots {
         val obj = JSONObject(json)
         return obj.optJSONArray("routed_domains").strings() to obj.optJSONArray("routed_cidrs").strings()
     }
+
+    /**
+     * What to tell the user for a failed `fetchServerRoutes`, from the core's
+     * message. Its "Authentication failed" covers two refusals: a server that
+     * proved another key than the fingerprint names, and one that does not
+     * know this device's key. Anything else is shown as the core says it.
+     */
+    fun routesFailure(message: String): String {
+        if (!message.startsWith("Authentication failed")) return message
+        if (message.contains("did not prove the key")) {
+            return "The server did not prove the key this fingerprint names. Check it against the fingerprint the server shows."
+        }
+        return "The server refused this device's key. Put its public key on the server's authorized_keys file first."
+    }
 }
 
 private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key)) null else optLong(key)

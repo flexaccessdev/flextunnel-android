@@ -108,7 +108,7 @@ fun HomeScreen(
                 Header("Destinations") { onEditDestination(null) }
             }
             if (destinations.isEmpty()) {
-                item { Footnote("A destination is one flextunnel server: its name and the node id it prints.") }
+                item { Footnote("A destination is one flextunnel server: its name, and the node id and key fingerprint it prints.") }
             }
             items(destinations, key = { "d" + it.id }) { destination ->
                 DestinationRow(

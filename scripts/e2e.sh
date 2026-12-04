@@ -9,15 +9,18 @@
 #      build/e2e/releases and checked against the sha256 digest GitHub reports
 #      for the asset — client and server speak one protocol version and keep
 #      no backward compatibility. flexaccess-keys comes the same way, at the
-#      tag that release's Cargo.toml names. With FLEXTUNNEL_LOCAL_JNILIBS=1 the
+#      tag that release's Cargo.lock resolves (it comes in through
+#      flexaccess-iroh). With FLEXTUNNEL_LOCAL_JNILIBS=1 the
 #      app links the local core build instead (scripts/run-device.sh), so the
 #      servers are built from the sibling ../flextunnel working tree;
 #   2. three servers (site, plain, cidr: see below), a fixture site
 #      (scripts/e2e/fixtures) and a control endpoint that stops and restarts
 #      site and cidr (scripts/e2e/control.py) start here on loopback, with a
-#      fresh identity per server and one fresh client key;
+#      fresh identity and authentication key per server and one fresh client
+#      key;
 #   3. the instrumented tests (app/src/androidTest) install and run on the
-#      device, given the servers' node ids, the client key, the site's port and
+#      device, given the servers' node ids and key fingerprints, the client
+#      key, the site's port and
 #      the control endpoint's. They drive the session through the app's SOCKS5
 #      proxy and forwards, and its screens. The emulator finds the servers
 #      through iroh's n0 discovery and default relays, as a real client would,
@@ -47,7 +50,7 @@ info() { echo "== $*"; }
 die() { echo "e2e: error: $*" >&2; exit 1; }
 
 case "${1:-}" in
-  -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}"; exit 0 ;;
+  -h|--help) sed -n '2,37p' "${BASH_SOURCE[0]}"; exit 0 ;;
 esac
 for tool in uv curl; do command -v "$tool" >/dev/null || die "$tool not found"; done
 
@@ -103,8 +106,9 @@ print(assets[0].get("digest") or "" if assets else "")' "$asset") ||
   mv "$tmp" "$dest"
 }
 
-# The flexaccess-keys tag a flextunnel Cargo.toml (on stdin) depends on.
-keys_tag_of() { sed -n 's/^flexaccess-keys = .*tag = "\([^"]*\)".*/\1/p'; }
+# The flexaccess-keys tag a flextunnel Cargo.lock (on stdin) resolves: the key
+# format comes in through flexaccess-iroh, so only the lock file names it.
+keys_tag_of() { sed -n 's|^source = "git+https://github.com/flexaccessdev/flexaccess-keys?tag=\([^"#]*\)#.*|\1|p' | head -n 1; }
 
 if [ "${FLEXTUNNEL_LOCAL_JNILIBS:-}" = 1 ]; then
   command -v cargo >/dev/null || die 'cargo not found (needed to build the local server)'
@@ -112,16 +116,16 @@ if [ "${FLEXTUNNEL_LOCAL_JNILIBS:-}" = 1 ]; then
   CARGO_TARGET_DIR=$WORK/cargo-target cargo install --locked --quiet \
     --path "$SIBLING/crates/flextunnel-cli" --root "$TOOLS_ROOT" --force
   flextunnel=$TOOLS_ROOT/bin/flextunnel
-  keys_tag=$(keys_tag_of <"$SIBLING/Cargo.toml")
+  keys_tag=$(keys_tag_of <"$SIBLING/Cargo.lock")
 else
   tag=$(sed -n 's/^flextunnel\.releaseTag=//p' gradle.properties)
   [ -n "$tag" ] || die 'no flextunnel.releaseTag in gradle.properties'
   flextunnel=$RELEASES_ROOT/flextunnel-$tag/flextunnel
   download_release_binary flexaccessdev/flextunnel "$tag" "flextunnel-$platform" "$flextunnel"
-  keys_tag=$(curl -fsSL "https://raw.githubusercontent.com/flexaccessdev/flextunnel/$tag/Cargo.toml" |
-    keys_tag_of) || die "could not read Cargo.toml at flextunnel $tag"
+  keys_tag=$(curl -fsSL "https://raw.githubusercontent.com/flexaccessdev/flextunnel/$tag/Cargo.lock" |
+    keys_tag_of) || die "could not read Cargo.lock at flextunnel $tag"
 fi
-[ -n "$keys_tag" ] || die 'could not find the flexaccess-keys tag in the flextunnel Cargo.toml'
+[ -n "$keys_tag" ] || die 'could not find the flexaccess-keys tag in the flextunnel Cargo.lock'
 keys=$RELEASES_ROOT/flexaccess-keys-$keys_tag/flexaccess-keys
 download_release_binary flexaccessdev/flexaccess-keys "$keys_tag" "flexaccess-keys-$platform" "$keys"
 
@@ -129,9 +133,10 @@ json_field() { uv run --no-project python -c 'import json, sys; print(json.load(
 
 # --- servers and site ----------------------------------------------------------
 #
-# Three servers, each with its own identity and HOME (its lock and
-# duplicate-id blocklist stay scratch files), all authorizing one fresh client
-# key, and all with this machine's loopback as their own:
+# Three servers, each with its own identity, authentication key (which the
+# client pins by its fingerprint) and HOME (its lock and duplicate-id blocklist
+# stay scratch files), all authorizing one fresh client key, and all with this
+# machine's loopback as their own:
 #   - site: routes the fixture site's host alias `e2e.flextunnel.test` (a name
 #     only it resolves, so a page that loads came through it) and `localhost`
 #     (which the device also answers directly, so a fallback would show);
@@ -152,13 +157,18 @@ client_secret=$(json_field private_key <<<"$client")
 json_field authorized_key <<<"$client" >"$RUN/authorized_keys"
 for server in site plain cidr; do
   "$flextunnel" generate-iroh-key -o "$RUN/$server.key" >/dev/null
-  printf 'secret_file = "%s"\nauthorized_keys_file = "%s"\n' "$RUN/$server.key" "$RUN/authorized_keys" \
-    >"$RUN/$server.toml"
+  "$keys" generate-auth-key -o "$RUN/$server-auth.key" >/dev/null
+  printf 'secret_file = "%s"\nauth_key_file = "%s"\nauthorized_keys_file = "%s"\n' \
+    "$RUN/$server.key" "$RUN/$server-auth.key" "$RUN/authorized_keys" >"$RUN/$server.toml"
 done
 node_id() { "$flextunnel" show-iroh-id -s "$RUN/$1.key" --json | json_field endpoint_id; }
 site_node_id=$(node_id site)
 plain_node_id=$(node_id plain)
 cidr_node_id=$(node_id cidr)
+fingerprint() { "$keys" show-auth-key --fingerprint --json --private-key-file "$RUN/$1-auth.key" | json_field fingerprint; }
+site_fingerprint=$(fingerprint site)
+plain_fingerprint=$(fingerprint plain)
+cidr_fingerprint=$(fingerprint cidr)
 cat >>"$RUN/site.toml" <<'TOML'
 routed_domains = ["e2e.flextunnel.test", "*.e2e.flextunnel.test", "localhost"]
 
@@ -240,6 +250,9 @@ status=0
   "$arg.siteNodeId=$site_node_id" \
   "$arg.plainNodeId=$plain_node_id" \
   "$arg.cidrNodeId=$cidr_node_id" \
+  "$arg.siteFingerprint=$site_fingerprint" \
+  "$arg.plainFingerprint=$plain_fingerprint" \
+  "$arg.cidrFingerprint=$cidr_fingerprint" \
   "$arg.authKey=$client_secret" \
   "$arg.sitePort=$site_port" \
   "$arg.controlPort=$control_port" \

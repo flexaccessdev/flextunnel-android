@@ -8,7 +8,8 @@ import org.junit.Test
 
 class RulesTest {
     private val node = "a".repeat(64)
-    private val m1 = Destination("1", "m1", node, listOf("*.corp.example", "db.internal"), listOf("10.0.0.0/8"))
+    private val pin = "SHA384:" + "A".repeat(64)
+    private val m1 = Destination("1", "m1", node, pin, listOf("*.corp.example", "db.internal"), listOf("10.0.0.0/8"))
 
     @Test fun nameIsOneLowercasedLabel() {
         assertEquals("machine-1", Rules.destinationName(" Machine-1 "))
@@ -22,6 +23,36 @@ class RulesTest {
         Rules.serverNodeId(node)
         Rules.serverNodeId("a".repeat(52))
         assertThrows(RuleException::class.java) { Rules.serverNodeId("xyz") }
+    }
+
+    /**
+     * The one spelling the core reads (flexaccess-keys' `Fingerprint`):
+     * `SHA384:` and 64 characters of unpadded base64url. One the core could not
+     * read would stop every session from starting, so it is refused when saved.
+     */
+    @Test fun fingerprintIsTheCoresOneSpelling() {
+        val body = "A".repeat(64)
+        val short = "A".repeat(63)
+        val urlSafe = "SHA384:" + "az09-_".repeat(10) + "AZ-_"
+        assertEquals(urlSafe, Rules.serverFingerprint(" $urlSafe\n"))
+        assertTrue(Rules.isFingerprint(urlSafe))
+        assertEquals("Server key fingerprint is required.", assertThrows(RuleException::class.java) { Rules.serverFingerprint(" ") }.message)
+        val invalids = listOf(
+            "nope", "SHA256:$body", "sha384:$body", body, node, "SHA384:$short", "SHA384:${body}A",
+            "SHA384:${short.dropLast(1)}==", "SHA384:$short+", "SHA384:$short/", "SHA384: $short",
+        )
+        for (invalid in invalids) {
+            val message = assertThrows(invalid, RuleException::class.java) { Rules.serverFingerprint(invalid) }.message!!
+            assertTrue(message, message.startsWith("That is not a key fingerprint."))
+            assertFalse(invalid, Rules.isFingerprint(invalid))
+        }
+    }
+
+    @Test fun destinationNeedsAFingerprint() {
+        val other = Destination("2", "m2", "b".repeat(64), " $pin ")
+        assertEquals(pin, Rules.destination(other, listOf(m1)).serverFingerprint)
+        assertThrows(RuleException::class.java) { Rules.destination(other.copy(serverFingerprint = ""), listOf(m1)) }
+        assertThrows(RuleException::class.java) { Rules.destination(other.copy(serverFingerprint = "SHA384:x"), listOf(m1)) }
     }
 
     @Test fun domainRules() {
@@ -48,7 +79,8 @@ class RulesTest {
     }
 
     @Test fun destinationsDoNotShareNamesServersOrRules() {
-        val other = Destination("2", "m2", "b".repeat(64))
+        // Two servers may prove one key: the node id names the server.
+        val other = Destination("2", "m2", "b".repeat(64), pin)
         Rules.destination(other, listOf(m1))
         assertThrows(RuleException::class.java) { Rules.destination(other.copy(name = "M1"), listOf(m1)) }
         assertThrows(RuleException::class.java) { Rules.destination(other.copy(serverNodeId = node.uppercase()), listOf(m1)) }

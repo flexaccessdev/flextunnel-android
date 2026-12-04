@@ -83,7 +83,7 @@ class AuthKeyStore(private val secrets: SecretStore) {
         }
         val secret = rawSecret.trim()
         val publicKey = AuthKey.publicKey(secret)
-            ?: return Result.failure(AuthKeyStoreException("Not a valid secret key (expected ed25519-sec:…)."))
+            ?: return Result.failure(AuthKeyStoreException("Not a valid secret key (expected mldsa87-sec:…)."))
         _keys.value.firstOrNull { it.publicKey == publicKey }?.let {
             return Result.failure(AuthKeyStoreException("Key \"${it.name}\" already holds this secret."))
         }

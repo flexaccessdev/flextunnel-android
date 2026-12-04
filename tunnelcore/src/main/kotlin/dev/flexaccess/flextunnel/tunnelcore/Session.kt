@@ -6,7 +6,10 @@ import org.json.JSONObject
 /**
  * One flextunnel server this client reaches. [name] is one DNS label, unique
  * within the client: `<name>.localhost.flextunnel.internal:<port>` through the
- * session is that server's own loopback. [routedDomains] / [routedCidrs] are
+ * session is that server's own loopback. [serverFingerprint] (`SHA384:…`, as
+ * the server shows it at startup) names the authentication key the server has
+ * to prove on every connection before the client sends it anything, its own
+ * key included. [routedDomains] / [routedCidrs] are
  * further targets the SOCKS5 proxy (and the forwards) send through it — the
  * server must route them too; its own routed set is the allowlist.
  */
@@ -14,6 +17,7 @@ data class Destination(
     val id: String,
     val name: String,
     val serverNodeId: String,
+    val serverFingerprint: String,
     val routedDomains: List<String> = emptyList(),
     val routedCidrs: List<String> = emptyList(),
 ) {
@@ -24,6 +28,7 @@ data class Destination(
         .put("id", id)
         .put("name", name)
         .put("server_node_id", serverNodeId)
+        .put("server_fingerprint", serverFingerprint)
         .put("routed_domains", JSONArray(routedDomains))
         .put("routed_cidrs", JSONArray(routedCidrs))
 
@@ -34,6 +39,7 @@ data class Destination(
             id = obj.getString("id"),
             name = obj.getString("name"),
             serverNodeId = obj.getString("server_node_id"),
+            serverFingerprint = obj.getString("server_fingerprint"),
             routedDomains = obj.optJSONArray("routed_domains").strings(),
             routedCidrs = obj.optJSONArray("routed_cidrs").strings(),
         )
@@ -130,6 +136,7 @@ object FfiJson {
                     JSONObject()
                         .put("name", it.name)
                         .put("server_node_id", it.serverNodeId)
+                        .put("server_fingerprint", it.serverFingerprint)
                         .put("routed_domains", JSONArray(it.routedDomains))
                         .put("routed_cidrs", JSONArray(it.routedCidrs))
                 },
@@ -149,11 +156,21 @@ object FfiJson {
         },
     ).toString()
 
-    /** `fetchServerRoutes`' request, with the session's relays. */
-    fun routesRequest(authKey: String, serverNodeId: String, settings: SessionSettings, relayAuthToken: String?): String =
+    /**
+     * `fetchServerRoutes`' request: the server and the fingerprint of the key
+     * it has to prove, with the session's key and relays.
+     */
+    fun routesRequest(
+        authKey: String,
+        serverNodeId: String,
+        serverFingerprint: String,
+        settings: SessionSettings,
+        relayAuthToken: String?,
+    ): String =
         JSONObject()
             .put("auth_key", authKey)
             .put("server_node_id", serverNodeId)
+            .put("server_fingerprint", serverFingerprint)
             .putRelays(settings, relayAuthToken)
             .toString()
 

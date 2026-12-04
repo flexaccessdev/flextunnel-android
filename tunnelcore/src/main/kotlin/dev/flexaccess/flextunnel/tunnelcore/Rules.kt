@@ -15,6 +15,7 @@ object Rules {
     private const val RESERVED = "flextunnel.internal"
     private val hex64 = Regex("^[0-9a-fA-F]{64}$")
     private val base32 = Regex("^[a-zA-Z2-7]{52}$")
+    private val fingerprint = Regex("^SHA384:[A-Za-z0-9_-]{64}$")
     private val hostChars = Regex("^[A-Za-z0-9_.-]+$")
 
     /**
@@ -45,6 +46,24 @@ object Rules {
         }
         return id
     }
+
+    /**
+     * A server key fingerprint as the core reads one (flexaccess-keys'
+     * `Fingerprint`, after `parse_fingerprint`'s trim): `SHA384:` and the
+     * 48-byte hash in unpadded base64url — exactly 64 characters of its
+     * alphabet, no bits left over, so that spelling is the only one.
+     */
+    fun serverFingerprint(raw: String): String {
+        val text = raw.trim()
+        if (text.isEmpty()) throw RuleException("Server key fingerprint is required.")
+        if (!isFingerprint(text)) {
+            throw RuleException("That is not a key fingerprint. Paste the one the server shows: SHA384: and 64 more characters.")
+        }
+        return text
+    }
+
+    /** Whether [raw] is a server key fingerprint the core takes ([serverFingerprint]). */
+    fun isFingerprint(raw: String): Boolean = fingerprint.matches(raw.trim())
 
     /**
      * The 32 key bytes a well-formed node id spells (hex, or RFC 4648 base32
@@ -122,6 +141,7 @@ object Rules {
     fun destination(destination: Destination, others: List<Destination>): Destination {
         val name = destinationName(destination.name)
         val nodeId = serverNodeId(destination.serverNodeId)
+        val fingerprint = serverFingerprint(destination.serverFingerprint)
         val domains = destination.routedDomains.map { domainRule(it) }.distinct()
         val cidrs = destination.routedCidrs.map { it.trim() }.filter { it.isNotEmpty() }
         val prefixes = cidrs.map { cidrRule(it) }
@@ -137,7 +157,13 @@ object Rules {
             others.firstOrNull { o -> o.routedCidrs.any { runCatching { cidrRule(it) }.getOrNull() == prefix } }
                 ?.let { throw RuleException("${cidrs[i]} is already routed through ${it.name}.") }
         }
-        return destination.copy(name = name, serverNodeId = nodeId, routedDomains = domains, routedCidrs = cidrs)
+        return destination.copy(
+            name = name,
+            serverNodeId = nodeId,
+            serverFingerprint = fingerprint,
+            routedDomains = domains,
+            routedCidrs = cidrs,
+        )
     }
 
     /** A port number field. */

@@ -23,7 +23,8 @@ import kotlin.concurrent.thread
  * What scripts/e2e.sh hands the end-to-end tests, and what they share.
  *
  * The script runs three flextunnel servers on its machine, all with that
- * machine's loopback as their own, and passes their ids in:
+ * machine's loopback as their own, and passes in their ids and the
+ * fingerprints of the authentication keys they prove (one key each):
  *  - [SITE] routes the fixture site's host alias [SITE_HOST] (a name only it
  *    resolves, so a page that loads came through it) and `localhost`;
  *  - [PLAIN] routes nothing: its loopback name still reaches its loopback;
@@ -71,6 +72,9 @@ object E2e {
     val siteNodeId: String get() = args.getString("siteNodeId")!!
     val plainNodeId: String get() = args.getString("plainNodeId")!!
     val cidrNodeId: String get() = args.getString("cidrNodeId")!!
+    val siteFingerprint: String get() = args.getString("siteFingerprint")!!
+    val plainFingerprint: String get() = args.getString("plainFingerprint")!!
+    val cidrFingerprint: String get() = args.getString("cidrFingerprint")!!
     val authKey: String get() = args.getString("authKey")!!
     val sitePort: Int get() = args.getString("sitePort")!!.toInt()
     val controlPort: Int get() = args.getString("controlPort")!!.toInt()
@@ -79,16 +83,19 @@ object E2e {
 
     fun assumeServers() = assumeTrue(
         "scripts/e2e.sh passes the servers",
-        listOf("siteNodeId", "plainNodeId", "cidrNodeId", "authKey", "sitePort", "controlPort").all { args.getString(it) != null },
+        listOf(
+            "siteNodeId", "plainNodeId", "cidrNodeId", "siteFingerprint", "plainFingerprint", "cidrFingerprint",
+            "authKey", "sitePort", "controlPort",
+        ).all { args.getString(it) != null },
     )
 
     fun loopback(name: String) = "$name.${Destination.LOOPBACK_SUFFIX}"
 
     /** The destination for one of the script's servers, routing what that server routes. */
     fun destination(name: String): Destination = when (name) {
-        SITE -> Destination(SITE, SITE, siteNodeId, routedDomains = listOf(SITE_HOST, "localhost"))
-        PLAIN -> Destination(PLAIN, PLAIN, plainNodeId)
-        CIDR -> Destination(CIDR, CIDR, cidrNodeId, routedCidrs = listOf(CIDR_RANGE))
+        SITE -> Destination(SITE, SITE, siteNodeId, siteFingerprint, routedDomains = listOf(SITE_HOST, "localhost"))
+        PLAIN -> Destination(PLAIN, PLAIN, plainNodeId, plainFingerprint)
+        CIDR -> Destination(CIDR, CIDR, cidrNodeId, cidrFingerprint, routedCidrs = listOf(CIDR_RANGE))
         else -> error("no server $name")
     }
 

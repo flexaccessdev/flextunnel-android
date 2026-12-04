@@ -74,7 +74,10 @@ class ScreensE2eTest {
         compose.onNodeWithText(expected).assertExists()
     }
 
-    /** The home screen lists the destinations, and the editor checks a new one against the others before saving it. */
+    /**
+     * The home screen lists the destinations, and the editor checks a new one
+     * — its server key fingerprint, and against the others — before saving it.
+     */
     @Test
     fun addingADestinationValidatesItAgainstTheOthers() {
         E2e.reset(SITE, PLAIN)
@@ -83,8 +86,15 @@ class ScreensE2eTest {
 
         compose.onNodeWithTag("add-Destinations").performClick()
         compose.onNodeWithTag("nodeId").performTextInput(E2e.cidrNodeId)
-        // A name another destination already has.
         compose.onNodeWithTag("name").performTextInput(SITE)
+        // No fingerprint yet, then one cut short.
+        compose.onNodeWithTag("save").performClick()
+        assertError("Server key fingerprint is required.")
+        compose.onNodeWithTag("fingerprint").performTextInput(E2e.cidrFingerprint.dropLast(1))
+        compose.onNodeWithTag("save").performClick()
+        assertError("That is not a key fingerprint.", prefixOnly = true)
+        compose.onNodeWithTag("fingerprint").performTextInput(E2e.cidrFingerprint.takeLast(1))
+        // A name another destination already has.
         compose.onNodeWithTag("save").performClick()
         assertError("Another destination is already named $SITE.")
 
@@ -95,13 +105,16 @@ class ScreensE2eTest {
         compose.waitUntil(5_000) { exists("destination-$SITE-lab") }
         val added = manager.profiles.destinations.value.single { it.name == "$SITE-lab" }
         assertEquals(E2e.cidrNodeId, added.serverNodeId)
+        assertEquals(E2e.cidrFingerprint, added.serverFingerprint)
         assertEquals(listOf(CIDR_RANGE), added.routedCidrs)
     }
 
     /**
      * The editor fills a destination's routes from the server it names: the
      * server is asked before the destination exists and with no session
-     * running, and what it routes lands in the fields to be saved.
+     * running, and what it routes lands in the fields to be saved. A server
+     * that does not prove the key of the fingerprint entered is refused first,
+     * saying so, and the routes typed stay as they were.
      */
     @Test
     fun fetchFromServerFillsInWhatTheServerRoutes() {
@@ -109,14 +122,28 @@ class ScreensE2eTest {
         compose.onNodeWithTag("add-Destinations").performClick()
         compose.onNodeWithTag("fetchRoutes").assertIsNotEnabled()
         compose.onNodeWithTag("nodeId").performTextInput(E2e.cidrNodeId)
-        compose.onNodeWithTag("fetchRoutes").assertIsEnabled().performClick()
+        compose.onNodeWithTag("fetchRoutes").assertIsNotEnabled()
+
+        // Another server's fingerprint: the cidr server proves its own key.
+        compose.onNodeWithTag("fingerprint").performTextInput(E2e.siteFingerprint)
+        compose.onNodeWithTag("domains").performTextInput("lab.example")
+        compose.onNodeWithTag("cidrs").performTextInput("198.51.100.0/24")
+        compose.onNodeWithTag("fetchRoutes").performScrollTo().assertIsEnabled().performClick()
+        compose.waitUntil(CONNECT_TIMEOUT) { exists("errorMessage") }
+        assertError("Couldn't ask the server: The server did not prove the key this fingerprint names.", prefixOnly = true)
+        assertEquals("lab.example", text("domains"))
+        assertEquals("198.51.100.0/24", text("cidrs"))
+
+        compose.onNodeWithTag("fingerprint").performTextClearance()
+        compose.onNodeWithTag("fingerprint").performTextInput(E2e.cidrFingerprint)
+        compose.onNodeWithTag("fetchRoutes").performScrollTo().assertIsEnabled().performClick()
 
         compose.waitUntil(CONNECT_TIMEOUT) {
             check(!exists("errorMessage")) { "the fetch failed: ${text("errorMessage")}" }
             text("cidrs") == CIDR_RANGE
         }
         assertEquals("", text("domains"))
-        compose.onNodeWithTag("name").performTextInput(CIDR)
+        compose.onNodeWithTag("name").performScrollTo().performTextInput(CIDR)
         compose.onNodeWithTag("save").performClick()
         compose.waitUntil(5_000) { exists("destination-$CIDR") }
         assertEquals(listOf(CIDR_RANGE), manager.profiles.destinations.value.single { it.name == CIDR }.routedCidrs)
