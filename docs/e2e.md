@@ -82,6 +82,8 @@ Without the arguments the script passes, every test skips, so a plain
   use`) while the rest serve;
 - a settings change restarts a running session (the proxy moves port);
 - a taken SOCKS5 port fails the start;
+- a saved forward whose destination no longer loads is left out, and stays out
+  after a destination of that name is added again and the store reloaded;
 - a server's routes are fetched with no session, and refused from a server
   that proves another key than the fingerprint given;
 - custom relays, with QUIC address discovery off or on, reach the session.

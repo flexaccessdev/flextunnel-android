@@ -1,7 +1,9 @@
 package dev.flexaccess.flextunnel
 
+import android.content.Context
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.flexaccess.flextunnel.E2e.CIDR
 import dev.flexaccess.flextunnel.E2e.CIDR_RANGE
 import dev.flexaccess.flextunnel.E2e.HOME_TEXT
@@ -23,6 +25,7 @@ import dev.flexaccess.flextunnel.E2e.startAndWait
 import dev.flexaccess.flextunnel.E2e.stopAndWait
 import dev.flexaccess.flextunnel.E2e.waitFor
 import dev.flexaccess.flextunnel.tunnelcore.PortForward
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -167,6 +170,34 @@ class SessionE2eTest {
         }
         // Free again, the next start serves.
         startAndWait()
+    }
+
+    /**
+     * A saved forward whose destination no longer loads is left out on load,
+     * and stays out once a destination of that name is added again: the
+     * forwards are written with the destinations, so a restart doesn't bring
+     * it back. The stores here are fresh ones over the app's own files.
+     */
+    @Test
+    fun aForwardLeftWithoutItsDestinationStaysGone() {
+        E2e.reset()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val orphan = PortForward("orphan", "old", 18099, loopback(PLAIN), 22)
+        val prefs = context.getSharedPreferences("flextunnel-profiles", Context.MODE_PRIVATE)
+        assertTrue(
+            prefs.edit()
+                .putString("destinations", "[]")
+                .putString("forwards", JSONArray().put(orphan.toJson()).toString())
+                .commit(),
+        )
+        fun load() = ProfileStore(context, KeystoreSecretStore(context))
+
+        val loaded = load()
+        assertEquals(emptyList<PortForward>(), loaded.forwards.value)
+        assertNull(loaded.saveDestination(E2e.destination(PLAIN)))
+        assertEquals(emptyList<PortForward>(), load().forwards.value)
+        // Back to the app's own store, whose memory still matches its last write.
+        E2e.reset()
     }
 
     /**

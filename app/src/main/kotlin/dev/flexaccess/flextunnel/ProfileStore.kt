@@ -138,8 +138,17 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
         return null
     }
 
+    /**
+     * The forwards go with the destinations, in one commit: the ones left out
+     * on load ([Rules.routedForwards]) must not come back once a destination
+     * makes their host routed again.
+     */
     private fun writeDestinations(next: List<Destination>): String? {
-        if (!prefs.edit().putString(KEY_DESTINATIONS, JSONArray(next.map { it.toJson() }).toString()).commit()) {
+        val committed = prefs.edit()
+            .putString(KEY_DESTINATIONS, JSONArray(next.map { it.toJson() }).toString())
+            .putString(KEY_FORWARDS, JSONArray(_forwards.value.map { it.toJson() }).toString())
+            .commit()
+        if (!committed) {
             return "Couldn't save the destinations."
         }
         _destinations.value = next
