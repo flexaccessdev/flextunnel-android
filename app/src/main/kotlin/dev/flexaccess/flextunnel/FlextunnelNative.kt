@@ -28,7 +28,7 @@ object FlextunnelNative {
 
     /**
      * The protocol this library speaks. A client reaches a server only when it
-     * matches the server's `flextunnel --version` ("flextunnel 0.0.118
+     * matches the server's `flextunnel --version` ("flextunnel 0.0.119
      * (protocol 15)"), whatever the two core releases are; the footer shows it.
      */
     @JvmStatic external fun protocolVersion(): Int
