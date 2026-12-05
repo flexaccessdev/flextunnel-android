@@ -12,6 +12,10 @@ Both run in one session, a foreground service with an ongoing notification, so
 they keep serving while the app is in the background. Android 14+ (minSdk 34),
 arm64-v8a and x86_64.
 
+Connections are post-quantum resistant: an ML-KEM-1024 key exchange protects
+the traffic end to end, and the app and the server authenticate each other
+with ML-DSA-87 keys ([what post-quantum covers](https://flexaccess.dev/post-quantum)).
+
 > **Alpha.** The app still needs more testing: so far it has run on the
 > emulator, and mDNS discovery and LAN paths have not been checked on a real
 > phone.
