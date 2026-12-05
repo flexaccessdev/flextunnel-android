@@ -16,9 +16,9 @@ Connections are post-quantum resistant: an ML-KEM-1024 key exchange protects
 the traffic end to end, and the app and the server authenticate each other
 with ML-DSA-87 keys ([what post-quantum covers](https://flexaccess.dev/post-quantum)).
 
-> **Alpha.** The app still needs more testing: so far it has run on the
-> emulator, and mDNS discovery and LAN paths have not been checked on a real
-> phone.
+> **Alpha.** Every Android release is a GitHub prerelease. The app still needs
+> more testing: so far it has run on the emulator, and mDNS discovery and LAN
+> paths have not been checked on a real phone.
 >
 > **No backward compatibility.** While the version is 0.0.x, any release can
 > change the stored settings, keys and formats without migrating them. After
@@ -64,6 +64,10 @@ scripts/e2e.sh        # end to end against throwaway servers (docs/e2e.md)
 ```
 
 Release builds: `scripts/build-release-apk.sh` (signed APK, `--bundle` for an AAB).
+The manual release workflow (`.github/workflows/release.yml`) tags
+`v<flextunnel.versionName>` and publishes the unsigned release APK; while the
+app is alpha every release is a GitHub **prerelease** titled
+`Alpha Android v<version>` (`Alpha (branch) Android v<version>` off `main`).
 
 ## Layout
 
