@@ -149,8 +149,14 @@ class RulesTest {
             listOf("10.147.0.0/16", "192.168.191.0/24", "100.64.0.9/32", "fd7a:115c:a1e0::/48", "fd00::1/128", "192.168.191.7/32"),
             Rules.settings(SessionSettings(excludeDirectPaths = entries), emptyList()).excludeDirectPaths,
         )
-        for (bad in listOf("tailscale0", "10.0.0.0/33", "10.0.0.0/8/8", "example.com", "10.1", "10.147.3.0/-0", "10.0.0.0/+8", "10.0.0.0/008", "10.0.0.0/", "fd00::/0128")) {
-            assertThrows(bad, RuleException::class.java) { Rules.directPathNetwork(bad) }
-        }
+        val bad = listOf(
+            "tailscale0", "10.0.0.0/33", "10.0.0.0/8/8", "example.com", "10.1",
+            // A prefix length as the core's ipnet reads it: plain digits, 2 at most for IPv4, 3 for IPv6.
+            "10.147.3.0/-0", "10.0.0.0/+8", "10.0.0.0/008", "10.0.0.0/", "fd00::/0128",
+            // A leading zero in an IPv4 octet, which Rust's std (and the core) refuses.
+            "010.1.1.1", "10.0.0.01/8", "::ffff:010.1.1.1",
+        )
+        for (entry in bad) assertThrows(entry, RuleException::class.java) { Rules.directPathNetwork(entry) }
+        assertThrows(RuleException::class.java) { Rules.cidrRule("010.0.0.0/8") }
     }
 }
