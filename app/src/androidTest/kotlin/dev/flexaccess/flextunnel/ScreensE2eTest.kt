@@ -30,6 +30,7 @@ import dev.flexaccess.flextunnel.E2e.manager
 import dev.flexaccess.flextunnel.E2e.retry
 import dev.flexaccess.flextunnel.E2e.sitePort
 import dev.flexaccess.flextunnel.E2e.stopAndWait
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -231,6 +232,37 @@ class ScreensE2eTest {
             manager.state.value is SessionState.Running &&
                 runCatching { clientStatus().getValue(PLAIN).getJSONArray("relay_urls").length() == 0 }.getOrDefault(false)
         }
+    }
+
+    /**
+     * The direct-path settings: other VPNs are kept off by default; an
+     * excluded entry that is no network is refused, and the switch and the
+     * networks, saved, reach the session's config normalized.
+     */
+    @Test
+    fun directPathSettingsAreCheckedAndReachTheSession() {
+        E2e.reset(PLAIN)
+        compose.onNodeWithTag("settings").performClick()
+        val vpn = compose.onNodeWithTag("excludeVpnPaths")
+        vpn.performScrollTo().assertIsOn().performClick()
+        vpn.assertIsOff()
+        val networks = compose.onNodeWithTag("excludeDirectPaths")
+        networks.performScrollTo().performTextInput("10.147.3.0/16\ntailscale0")
+        compose.onNodeWithTag("save").performClick()
+        assertError("tailscale0 is not a network such as 10.147.0.0/16, nor an IP address.")
+        networks.performScrollTo().performTextClearance()
+        networks.performTextInput("10.147.3.0/16, fd00::1")
+        compose.onNodeWithTag("save").performClick()
+        compose.waitUntil(5_000) { exists("start") }
+        val saved = manager.profiles.settings.value
+        assertFalse(saved.excludeVpnPaths)
+        assertEquals(listOf("10.147.0.0/16", "fd00::1/128"), saved.excludeDirectPaths)
+
+        val config = JSONObject(manager.buildConfig().getOrThrow())
+        assertFalse(config.getBoolean("exclude_vpn_paths"))
+        assertEquals("10.147.0.0/16", config.getJSONArray("exclude_direct_paths").getString(0))
+        compose.onNodeWithTag("start").performClick()
+        compose.waitUntil(20_000) { manager.state.value is SessionState.Running }
     }
 
     // --- Helpers ------------------------------------------------------------

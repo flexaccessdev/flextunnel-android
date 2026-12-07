@@ -134,6 +134,22 @@ object Rules {
     }
 
     /**
+     * One `exclude_direct_paths` entry, as the core's `DirectPaths` takes it
+     * (endpoint.rs): a network or one address of either family. Host bits
+     * are dropped, not refused, and an IPv4-mapped network is the IPv4 one it
+     * stands for, since the core compares a path's addresses that way.
+     */
+    fun directPathNetwork(raw: String): IpPrefix {
+        val text = raw.trim()
+        val prefix = IpPrefix.host(text) ?: IpPrefix.parse(text)
+            ?: throw RuleException("$raw is not a network such as 10.147.0.0/16, nor an IP address.")
+        val b = prefix.bytes
+        val mapped = b.size == 16 && prefix.prefixLength >= 96 &&
+            (0 until 10).all { b[it] == 0.toByte() } && b[10] == 0xff.toByte() && b[11] == 0xff.toByte()
+        return if (mapped) IpPrefix.of(b.copyOfRange(12, 16), prefix.prefixLength - 96)!! else prefix
+    }
+
+    /**
      * Normalize [destination] and check it against [others] (every other saved
      * destination): names and servers are unique, and no rule is on two
      * destinations — a tie the core refuses.
@@ -237,7 +253,11 @@ object Rules {
         return forward.copy(label = forward.label.trim(), remoteHost = host)
     }
 
-    /** The session settings: a valid SOCKS5 port no enabled forward holds, and http(s) relay URLs. */
+    /**
+     * The session settings: a valid SOCKS5 port no enabled forward holds,
+     * http(s) relay URLs, and excluded direct paths that are networks or
+     * addresses (normalized, duplicates dropped).
+     */
     fun settings(settings: SessionSettings, forwards: List<PortForward>): SessionSettings {
         if (settings.socksPort !in 1..65535) throw RuleException("SOCKS5 port must be from 1 to 65535.")
         if (settings.socksEnabled) {
@@ -251,6 +271,9 @@ object Rules {
                 throw RuleException("$url is not a relay URL (https://relay.example/).")
             }
         }
-        return settings.copy(relayUrls = relays)
+        val excluded = settings.excludeDirectPaths.filter { it.isNotBlank() }
+            .map { directPathNetwork(it).toString() }
+            .distinct()
+        return settings.copy(relayUrls = relays, excludeDirectPaths = excluded)
     }
 }

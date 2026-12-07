@@ -262,6 +262,26 @@ class SessionE2eTest {
         }
     }
 
+    /**
+     * Excluded direct paths reach the core and keep the connection off them:
+     * with every network excluded, a destination is reached through the relay
+     * alone, and no direct path ever shows (the emulator otherwise gets one).
+     */
+    @Test
+    fun excludedDirectPathsLeaveOnlyTheRelay() {
+        E2e.reset(PLAIN) { it.copy(excludeVpnPaths = true, excludeDirectPaths = listOf("0.0.0.0/0", "::/0")) }
+        val config = JSONObject(manager.buildConfig().getOrThrow())
+        assertTrue(config.getBoolean("exclude_vpn_paths"))
+        assertEquals(listOf("0.0.0.0/0", "::/0"), config.getJSONArray("exclude_direct_paths").let { a -> (0 until a.length()).map(a::getString) })
+        startAndWait()
+        getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
+        // Long enough for holepunching to have found a direct path, were one allowed.
+        Thread.sleep(10_000)
+        val path = manager.connPath(PLAIN) ?: error("no connection path for $PLAIN")
+        assertTrue("paths: ${path.paths}", path.paths.isNotEmpty())
+        assertTrue("paths: ${path.paths}", path.paths.all { it.kind == "relay" })
+    }
+
     private fun hold(host: String, port: Int) = ServerSocket().apply {
         reuseAddress = true
         bind(InetSocketAddress(host, port))
