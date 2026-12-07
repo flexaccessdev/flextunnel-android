@@ -87,8 +87,9 @@ Without the arguments the script passes, every test skips, so a plain
 - a server's routes are fetched with no session, and refused from a server
   that proves another key than the fingerprint given;
 - custom relays, with QUIC address discovery off or on, reach the session.
-- excluded direct paths reach the core: with every network excluded, a
-  destination is reached over the relay alone, with no direct path.
+- excluded direct paths reach the core: a server first reached on a direct
+  path with nothing excluded is, with every network excluded, reached over the
+  relay alone, with no direct path.
 
 `ScreensE2eTest`, the screens (Compose test rule):
 - the destination editor refuses a missing or malformed server key

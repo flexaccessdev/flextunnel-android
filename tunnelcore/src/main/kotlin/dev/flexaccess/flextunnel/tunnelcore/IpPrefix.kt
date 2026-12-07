@@ -144,13 +144,18 @@ class IpPrefix private constructor(
     override fun toString(): String = "$address/$prefixLength"
 
     companion object {
-        /** Parse "10.0.0.0/8" or "fd00::/8"; null on any malformed input. Host bits are zeroed. */
+        /**
+         * Parse "10.0.0.0/8" or "fd00::/8"; null on any malformed input. Host bits are zeroed.
+         * The length is plain digits, at most 2 for IPv4 and 3 for IPv6, as the core's
+         * ipnet reads it: no sign ("/-0", "/+8").
+         */
         fun parse(cidr: String): IpPrefix? {
             val parts = cidr.trim().split('/')
             if (parts.size != 2) return null
             val addr = IpLiteral.parse(parts[0]) ?: return null
-            val len = parts[1].toIntOrNull() ?: return null
-            return of(addr, len)
+            val maxDigits = if (addr.size == 4) 2 else 3
+            if (parts[1].length !in 1..maxDigits || !parts[1].all { it in '0'..'9' }) return null
+            return of(addr, parts[1].toInt())
         }
 
         /** A prefix from address bytes and length; null for an out-of-range length. */

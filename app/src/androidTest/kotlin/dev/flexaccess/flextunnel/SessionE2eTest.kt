@@ -263,23 +263,37 @@ class SessionE2eTest {
     }
 
     /**
-     * Excluded direct paths reach the core and keep the connection off them:
-     * with every network excluded, a destination is reached through the relay
-     * alone, and no direct path ever shows (the emulator otherwise gets one).
+     * Excluded direct paths reach the core and keep the connection off them.
+     * First, with nothing excluded, the same server is reached on a direct
+     * path, so this run can holepunch; then, with every network excluded, no
+     * direct path shows for twice as long as that one took (10 s at least),
+     * and requests still go through, over the relay.
      */
     @Test
     fun excludedDirectPathsLeaveOnlyTheRelay() {
-        E2e.reset(PLAIN) { it.copy(excludeVpnPaths = true, excludeDirectPaths = listOf("0.0.0.0/0", "::/0")) }
+        fun paths() = manager.connPath(PLAIN)?.paths.orEmpty()
+
+        E2e.reset(PLAIN)
+        startAndWait()
+        getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
+        val reached = System.currentTimeMillis()
+        waitFor(60_000, "a direct path to $PLAIN with nothing excluded") { paths().firstOrNull { it.kind == "direct" } }
+        val window = maxOf(10_000L, 2 * (System.currentTimeMillis() - reached))
+
+        E2e.reset(PLAIN) { it.copy(excludeDirectPaths = listOf("0.0.0.0/0", "::/0")) }
         val config = JSONObject(manager.buildConfig().getOrThrow())
-        assertTrue(config.getBoolean("exclude_vpn_paths"))
         assertEquals(listOf("0.0.0.0/0", "::/0"), config.getJSONArray("exclude_direct_paths").let { a -> (0 until a.length()).map(a::getString) })
         startAndWait()
         getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
-        // Long enough for holepunching to have found a direct path, were one allowed.
-        Thread.sleep(10_000)
-        val path = manager.connPath(PLAIN) ?: error("no connection path for $PLAIN")
-        assertTrue("paths: ${path.paths}", path.paths.isNotEmpty())
-        assertTrue("paths: ${path.paths}", path.paths.all { it.kind == "relay" })
+        val until = System.currentTimeMillis() + window
+        while (System.currentTimeMillis() < until) {
+            val now = paths()
+            assertTrue("paths: $now", now.none { it.kind == "direct" })
+            Thread.sleep(500)
+        }
+        getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
+        val last = paths()
+        assertTrue("paths: $last", last.isNotEmpty() && last.all { it.kind == "relay" } && last.any { it.selected })
     }
 
     private fun hold(host: String, port: Int) = ServerSocket().apply {

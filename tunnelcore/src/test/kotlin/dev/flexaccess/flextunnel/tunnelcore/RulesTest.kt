@@ -149,7 +149,7 @@ class RulesTest {
             listOf("10.147.0.0/16", "192.168.191.0/24", "100.64.0.9/32", "fd7a:115c:a1e0::/48", "fd00::1/128", "192.168.191.7/32"),
             Rules.settings(SessionSettings(excludeDirectPaths = entries), emptyList()).excludeDirectPaths,
         )
-        for (bad in listOf("tailscale0", "10.0.0.0/33", "10.0.0.0/8/8", "example.com", "10.1")) {
+        for (bad in listOf("tailscale0", "10.0.0.0/33", "10.0.0.0/8/8", "example.com", "10.1", "10.147.3.0/-0", "10.0.0.0/+8", "10.0.0.0/008", "10.0.0.0/", "fd00::/0128")) {
             assertThrows(bad, RuleException::class.java) { Rules.directPathNetwork(bad) }
         }
     }
