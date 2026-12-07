@@ -89,12 +89,19 @@ data class PortForward(
  * discovery, all of them or none: off for relays behind a Cloudflare Tunnel or
  * another HTTP-only front, which otherwise delay each start by up to 3 s. It
  * only applies to custom relays; the default relays keep iroh's own.
+ * [excludeVpnPaths] keeps every destination's connection off direct paths
+ * through the device's other VPNs (tunnel interfaces other than the one the
+ * default route goes through); [excludeDirectPaths] names networks (CIDR) or
+ * addresses whose direct paths are kept off as well, for a VPN that detection
+ * misses. A connection kept off its only direct path uses the relay.
  */
 data class SessionSettings(
     val socksEnabled: Boolean = true,
     val socksPort: Int = DEFAULT_SOCKS_PORT,
     val relayUrls: List<String> = emptyList(),
     val relayQuicAddrDiscovery: Boolean = true,
+    val excludeVpnPaths: Boolean = true,
+    val excludeDirectPaths: List<String> = emptyList(),
     val authKeyId: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject()
@@ -102,6 +109,8 @@ data class SessionSettings(
         .put("socks_port", socksPort)
         .put("relay_urls", JSONArray(relayUrls))
         .put("relay_quic_addr_discovery", relayQuicAddrDiscovery)
+        .put("exclude_vpn_paths", excludeVpnPaths)
+        .put("exclude_direct_paths", JSONArray(excludeDirectPaths))
         .put("auth_key_id", authKeyId ?: JSONObject.NULL)
 
     companion object {
@@ -112,6 +121,8 @@ data class SessionSettings(
             socksPort = obj.optInt("socks_port", DEFAULT_SOCKS_PORT),
             relayUrls = obj.optJSONArray("relay_urls").strings(),
             relayQuicAddrDiscovery = obj.optBoolean("relay_quic_addr_discovery", true),
+            excludeVpnPaths = obj.optBoolean("exclude_vpn_paths", true),
+            excludeDirectPaths = obj.optJSONArray("exclude_direct_paths").strings(),
             authKeyId = if (obj.isNull("auth_key_id")) null else obj.optString("auth_key_id"),
         )
     }
@@ -129,6 +140,7 @@ object FfiJson {
         .put("auth_key", authKey)
         .put("socks_port", if (settings.socksEnabled) settings.socksPort else JSONObject.NULL)
         .putRelays(settings, relayAuthToken)
+        .putDirectPaths(settings)
         .put(
             "destinations",
             JSONArray(
@@ -158,7 +170,8 @@ object FfiJson {
 
     /**
      * `fetchServerRoutes`' request: the server and the fingerprint of the key
-     * it has to prove, with the session's key and relays.
+     * it has to prove, with the session's key, relays and direct-path
+     * exclusions.
      */
     fun routesRequest(
         authKey: String,
@@ -172,6 +185,7 @@ object FfiJson {
             .put("server_node_id", serverNodeId)
             .put("server_fingerprint", serverFingerprint)
             .putRelays(settings, relayAuthToken)
+            .putDirectPaths(settings)
             .toString()
 
     /**
@@ -186,6 +200,11 @@ object FfiJson {
             "relay_quic_addr_discovery",
             if (settings.relayUrls.isEmpty()) JSONObject.NULL else settings.relayQuicAddrDiscovery,
         )
+
+    /** The direct paths every connection is kept off, which both documents carry. */
+    private fun JSONObject.putDirectPaths(settings: SessionSettings): JSONObject = this
+        .put("exclude_vpn_paths", settings.excludeVpnPaths)
+        .put("exclude_direct_paths", JSONArray(settings.excludeDirectPaths))
 }
 
 internal fun JSONArray?.strings(): List<String> =

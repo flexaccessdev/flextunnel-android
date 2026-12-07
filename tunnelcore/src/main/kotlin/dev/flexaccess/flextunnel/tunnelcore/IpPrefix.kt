@@ -6,10 +6,11 @@ import java.net.InetAddress
  * An IPv4 or IPv6 address literal, parsed without DNS. `InetAddress.getByName`
  * resolves hostnames, so callers must never hand it arbitrary text; this guards
  * with a literal-shape check first and rejects the short IPv4 forms ("10.1")
- * Java would otherwise accept.
+ * Java would otherwise accept. Like the core (Rust's std), an IPv4 octet has
+ * no leading zero ("010.1.1.1"), in an IPv6 literal's IPv4 tail too.
  */
 object IpLiteral {
-    private val dottedQuad = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
+    private val dottedQuad = Regex("""^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$""")
     private val v6Shape = Regex("""^[0-9A-Fa-f:.]+$""")
 
     /** The address bytes (4 or 16) of a literal, or null when `s` is not one. */
@@ -26,7 +27,8 @@ object IpLiteral {
             // Inet4Address on the JVM; the core (Rust's IpAddr) keeps it IPv6,
             // so it is rebuilt as its 16 bytes — "::ffff:192.0.2.0/120" is a
             // valid IPv6 network, and it routes as IPv6, not as 1.2.3.4.
-            text.contains(':') && v6Shape.matches(text) ->
+            text.contains(':') && v6Shape.matches(text) &&
+                (!text.contains('.') || dottedQuad.matches(text.substringAfterLast(':'))) ->
                 runCatching { InetAddress.getByName(text).address }.getOrNull()?.let { bytes ->
                     if (bytes.size == 4) ByteArray(10) + byteArrayOf(-1, -1) + bytes else bytes
                 }
@@ -144,14 +146,21 @@ class IpPrefix private constructor(
     override fun toString(): String = "$address/$prefixLength"
 
     companion object {
-        /** Parse "10.0.0.0/8" or "fd00::/8"; null on any malformed input. Host bits are zeroed. */
+        /**
+         * Parse "10.0.0.0/8" or "fd00::/8"; null on any malformed input. Host bits are zeroed.
+         * The length is read as the core's routed CIDRs (ipnetwork) read it, a Rust `u8`:
+         * digits, an optional "+" and leading zeros allowed ("/+8", "/008"), no "-".
+         */
         fun parse(cidr: String): IpPrefix? {
             val parts = cidr.trim().split('/')
             if (parts.size != 2) return null
             val addr = IpLiteral.parse(parts[0]) ?: return null
-            val len = parts[1].toIntOrNull() ?: return null
-            return of(addr, len)
+            if (!u8Shape.matches(parts[1])) return null
+            val len = parts[1].removePrefix("+").trimStart('0').ifEmpty { "0" }
+            return of(addr, len.takeIf { it.length <= 3 }?.toInt() ?: return null)
         }
+
+        private val u8Shape = Regex("""^\+?\d+$""")
 
         /** A prefix from address bytes and length; null for an out-of-range length. */
         fun of(addressBytes: ByteArray, prefixLength: Int): IpPrefix? {

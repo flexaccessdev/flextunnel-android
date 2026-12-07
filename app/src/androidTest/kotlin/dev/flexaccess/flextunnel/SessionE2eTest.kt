@@ -262,6 +262,40 @@ class SessionE2eTest {
         }
     }
 
+    /**
+     * Excluded direct paths reach the core and keep the connection off them.
+     * First, with nothing excluded, the same server is reached on a direct
+     * path, so this run can holepunch; then, with every network excluded, no
+     * direct path shows for twice as long as that one took (10 s at least),
+     * and requests still go through, over the relay.
+     */
+    @Test
+    fun excludedDirectPathsLeaveOnlyTheRelay() {
+        fun paths() = manager.connPath(PLAIN)?.paths.orEmpty()
+
+        E2e.reset(PLAIN)
+        startAndWait()
+        getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
+        val reached = System.currentTimeMillis()
+        waitFor(60_000, "a direct path to $PLAIN with nothing excluded") { paths().firstOrNull { it.kind == "direct" } }
+        val window = maxOf(10_000L, 2 * (System.currentTimeMillis() - reached))
+
+        E2e.reset(PLAIN) { it.copy(excludeDirectPaths = listOf("0.0.0.0/0", "::/0")) }
+        val config = JSONObject(manager.buildConfig().getOrThrow())
+        assertEquals(listOf("0.0.0.0/0", "::/0"), config.getJSONArray("exclude_direct_paths").let { a -> (0 until a.length()).map(a::getString) })
+        startAndWait()
+        getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
+        val until = System.currentTimeMillis() + window
+        while (System.currentTimeMillis() < until) {
+            val now = paths()
+            assertTrue("paths: $now", now.none { it.kind == "direct" })
+            Thread.sleep(500)
+        }
+        getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
+        val last = paths()
+        assertTrue("paths: $last", last.isNotEmpty() && last.all { it.kind == "relay" } && last.any { it.selected })
+    }
+
     private fun hold(host: String, port: Int) = ServerSocket().apply {
         reuseAddress = true
         bind(InetSocketAddress(host, port))

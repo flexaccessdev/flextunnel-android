@@ -40,6 +40,17 @@ class FfiJsonTest {
         }
     }
 
+    /** Both documents carry the direct-path exclusions, whatever the relays. */
+    @Test fun directPathExclusionsGoInBothDocuments() {
+        for (s in listOf(SessionSettings(), SessionSettings(excludeVpnPaths = false, excludeDirectPaths = listOf("10.147.0.0/16")))) {
+            for (doc in listOf(FfiJson.config("k", s, null, listOf(dest)), FfiJson.routesRequest("k", "n", pin, s, null))) {
+                val json = JSONObject(doc)
+                assertEquals(s.excludeVpnPaths, json.getBoolean("exclude_vpn_paths"))
+                assertEquals(s.excludeDirectPaths, json.getJSONArray("exclude_direct_paths").strings())
+            }
+        }
+    }
+
     @Test fun forwardsKeepDisabledEntries() {
         val json = JSONArray(FfiJson.forwards(listOf(PortForward("f", "ssh", 2222, "h", 22, enabled = false))))
         assertEquals(false, json.getJSONObject(0).getBoolean("enabled"))
@@ -51,7 +62,10 @@ class FfiJsonTest {
         assertThrows(JSONException::class.java) { Destination.fromJson(dest.toJson().apply { remove("server_fingerprint") }) }
         val f = PortForward("f", "ssh", 2222, "h", 22, enabled = false)
         assertEquals(f, PortForward.fromJson(f.toJson()))
-        val s = SessionSettings(false, 1090, listOf("https://r/"), relayQuicAddrDiscovery = false, authKeyId = "k")
+        val s = SessionSettings(
+            false, 1090, listOf("https://r/"), relayQuicAddrDiscovery = false,
+            excludeVpnPaths = false, excludeDirectPaths = listOf("10.147.0.0/16"), authKeyId = "k",
+        )
         assertEquals(s, SessionSettings.fromJson(s.toJson()))
         assertEquals(SessionSettings(authKeyId = null), SessionSettings.fromJson(SessionSettings().toJson()))
     }

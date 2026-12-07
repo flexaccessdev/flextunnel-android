@@ -52,7 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The session-wide settings: the auth key, the SOCKS5 proxy, relays. A running session restarts on save. */
+/** The session-wide settings: the auth key, the SOCKS5 proxy, relays, other VPNs. A running session restarts on save. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Unit) {
@@ -65,6 +65,8 @@ fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Un
     var relays by rememberSaveable { mutableStateOf(saved.relayUrls.joinToString("\n")) }
     var token by rememberSaveable { mutableStateOf(manager.profiles.relayToken() ?: "") }
     var quicAddrDiscovery by rememberSaveable { mutableStateOf(saved.relayQuicAddrDiscovery) }
+    var excludeVpnPaths by rememberSaveable { mutableStateOf(saved.excludeVpnPaths) }
+    var excludedNetworks by rememberSaveable { mutableStateOf(saved.excludeDirectPaths.joinToString("\n")) }
     var keyMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -77,6 +79,8 @@ fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Un
                 socksPort = Rules.port(socksPort, "SOCKS5 port"),
                 relayUrls = Rules.splitRules(relays),
                 relayQuicAddrDiscovery = quicAddrDiscovery,
+                excludeVpnPaths = excludeVpnPaths,
+                excludeDirectPaths = Rules.splitRules(excludedNetworks),
             )
         } catch (e: RuleException) {
             error = e.message
@@ -181,6 +185,37 @@ fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Un
                 } else {
                     "Custom relays only; the default relays keep their own."
                 },
+            )
+
+            SectionTitle("Other VPNs")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = excludeVpnPaths, role = Role.Switch, onValueChange = { excludeVpnPaths = it })
+                    .testTag("excludeVpnPaths"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Keep connections off other VPNs", modifier = Modifier.weight(1f))
+                Switch(checked = excludeVpnPaths, onCheckedChange = null)
+            }
+            Footnote(
+                "With this phone and a server on the same VPN (Tailscale, WireGuard), the tunnel would otherwise " +
+                    "often run inside it. Kept off it, the connection takes another direct path, or the relay. A VPN " +
+                    "that carries all of this phone's traffic is never kept off by this switch. Turn it off for a " +
+                    "server reachable only through the VPN, and set it the same on the server.",
+            )
+            OutlinedTextField(
+                value = excludedNetworks,
+                onValueChange = { excludedNetworks = it },
+                label = { Text("Excluded networks, one per line") },
+                placeholder = { Text("10.147.0.0/16") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth().testTag("excludeDirectPaths"),
+            )
+            Footnote(
+                "Networks (CIDR) or addresses, for a VPN the switch above doesn't see, such as ZeroTier or OpenVPN " +
+                    "in tap mode. A path is in a network when either of its addresses is; a listed network is kept off " +
+                    "even when a VPN carries all of this phone's traffic.",
             )
 
             SectionTitle("Background")

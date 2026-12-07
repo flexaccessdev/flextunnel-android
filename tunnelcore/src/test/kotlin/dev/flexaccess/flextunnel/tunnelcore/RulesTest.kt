@@ -138,4 +138,33 @@ class RulesTest {
             Rules.settings(SessionSettings(socksPort = 2222), listOf(PortForward("f", "", 2222, "h", 22)))
         }
     }
+
+    /** As the core's DirectPaths::from_settings (endpoint.rs): networks or addresses, host bits dropped, mapped as IPv4. */
+    @Test fun excludedDirectPathsAreNetworksOrAddresses() {
+        val entries = listOf(
+            "10.147.0.0/16", " 192.168.191.7/24 ", "100.64.0.9", "fd7a:115c:a1e0::/48", "fd00::1",
+            "::ffff:192.168.191.7", "::ffff:10.147.3.0/112", "", "10.147.0.0/16",
+        )
+        assertEquals(
+            listOf("10.147.0.0/16", "192.168.191.0/24", "100.64.0.9/32", "fd7a:115c:a1e0::/48", "fd00::1/128", "192.168.191.7/32"),
+            Rules.settings(SessionSettings(excludeDirectPaths = entries), emptyList()).excludeDirectPaths,
+        )
+        val bad = listOf(
+            "tailscale0", "10.0.0.0/33", "10.0.0.0/8/8", "example.com", "10.1",
+            // A prefix length as the core's ipnet reads it: plain digits, 2 at most for IPv4, 3 for IPv6.
+            "10.147.3.0/-0", "10.0.0.0/+8", "10.0.0.0/008", "10.0.0.0/", "fd00::/0128",
+            // A leading zero in an IPv4 octet, which Rust's std (and the core) refuses.
+            "010.1.1.1", "10.0.0.01/8", "::ffff:010.1.1.1",
+        )
+        for (entry in bad) assertThrows(entry, RuleException::class.java) { Rules.directPathNetwork(entry) }
+        assertThrows(RuleException::class.java) { Rules.cidrRule("010.0.0.0/8") }
+        // A routed CIDR's length is a Rust u8 (ipnetwork): a sign or leading zeros pass, "-" doesn't.
+        for (entry in listOf("10.0.0.0/+8", "10.0.0.0/008", "10.0.0.0/0000008")) {
+            assertEquals(entry, "10.0.0.0/8", Rules.cidrRule(entry).toString())
+        }
+        assertEquals("fd00::/8", Rules.cidrRule("fd00::/+0008").toString())
+        for (entry in listOf("0.0.0.0/-0", "10.0.0.0/+", "10.0.0.0/++8", "10.0.0.0/33")) {
+            assertThrows(entry, RuleException::class.java) { Rules.cidrRule(entry) }
+        }
+    }
 }

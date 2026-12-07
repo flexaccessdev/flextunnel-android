@@ -87,6 +87,9 @@ Without the arguments the script passes, every test skips, so a plain
 - a server's routes are fetched with no session, and refused from a server
   that proves another key than the fingerprint given;
 - custom relays, with QUIC address discovery off or on, reach the session.
+- excluded direct paths reach the core: a server first reached on a direct
+  path with nothing excluded is, with every network excluded, reached over the
+  relay alone, with no direct path.
 
 `ScreensE2eTest`, the screens (Compose test rule):
 - the destination editor refuses a missing or malformed server key
@@ -99,6 +102,9 @@ Without the arguments the script passes, every test skips, so a plain
   the destination connected; Stop ends the session;
 - the QUIC address discovery switch is off-limits without custom relays, turns
   off with one, and reaches the session.
+- the direct-path settings: other VPNs kept off by default; an excluded entry
+  that is no network is refused; the switch and the networks, normalized,
+  reach the session.
 
 ## When a test fails
 
