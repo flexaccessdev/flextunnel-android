@@ -158,5 +158,13 @@ class RulesTest {
         )
         for (entry in bad) assertThrows(entry, RuleException::class.java) { Rules.directPathNetwork(entry) }
         assertThrows(RuleException::class.java) { Rules.cidrRule("010.0.0.0/8") }
+        // A routed CIDR's length is a Rust u8 (ipnetwork): a sign or leading zeros pass, "-" doesn't.
+        for (entry in listOf("10.0.0.0/+8", "10.0.0.0/008", "10.0.0.0/0000008")) {
+            assertEquals(entry, "10.0.0.0/8", Rules.cidrRule(entry).toString())
+        }
+        assertEquals("fd00::/8", Rules.cidrRule("fd00::/+0008").toString())
+        for (entry in listOf("0.0.0.0/-0", "10.0.0.0/+", "10.0.0.0/++8", "10.0.0.0/33")) {
+            assertThrows(entry, RuleException::class.java) { Rules.cidrRule(entry) }
+        }
     }
 }

@@ -137,11 +137,16 @@ object Rules {
      * One `exclude_direct_paths` entry, as the core's `DirectPaths` takes it
      * (endpoint.rs): a network or one address of either family. Host bits
      * are dropped, not refused, and an IPv4-mapped network is the IPv4 one it
-     * stands for, since the core compares a path's addresses that way.
+     * stands for, since the core compares a path's addresses that way. Its
+     * prefix length is stricter than a routed CIDR's (ipnet, not ipnetwork):
+     * plain digits, at most 2 for IPv4 and 3 for IPv6.
      */
     fun directPathNetwork(raw: String): IpPrefix {
         val text = raw.trim()
-        val prefix = IpPrefix.host(text) ?: IpPrefix.parse(text)
+        val length = text.substringAfter('/', "")
+        val lengthOk = '/' !in text ||
+            (length.length in 1..(if (':' in text) 3 else 2) && length.all { it in '0'..'9' })
+        val prefix = (IpPrefix.host(text) ?: IpPrefix.parse(text))?.takeIf { lengthOk }
             ?: throw RuleException("$raw is not a network such as 10.147.0.0/16, nor an IP address.")
         val b = prefix.bytes
         val mapped = b.size == 16 && prefix.prefixLength >= 96 &&

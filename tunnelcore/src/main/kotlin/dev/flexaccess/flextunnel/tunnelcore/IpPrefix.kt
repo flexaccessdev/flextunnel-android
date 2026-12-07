@@ -148,17 +148,19 @@ class IpPrefix private constructor(
     companion object {
         /**
          * Parse "10.0.0.0/8" or "fd00::/8"; null on any malformed input. Host bits are zeroed.
-         * The length is plain digits, at most 2 for IPv4 and 3 for IPv6, as the core's
-         * ipnet reads it: no sign ("/-0", "/+8").
+         * The length is read as the core's routed CIDRs (ipnetwork) read it, a Rust `u8`:
+         * digits, an optional "+" and leading zeros allowed ("/+8", "/008"), no "-".
          */
         fun parse(cidr: String): IpPrefix? {
             val parts = cidr.trim().split('/')
             if (parts.size != 2) return null
             val addr = IpLiteral.parse(parts[0]) ?: return null
-            val maxDigits = if (addr.size == 4) 2 else 3
-            if (parts[1].length !in 1..maxDigits || !parts[1].all { it in '0'..'9' }) return null
-            return of(addr, parts[1].toInt())
+            if (!u8Shape.matches(parts[1])) return null
+            val len = parts[1].removePrefix("+").trimStart('0').ifEmpty { "0" }
+            return of(addr, len.takeIf { it.length <= 3 }?.toInt() ?: return null)
         }
+
+        private val u8Shape = Regex("""^\+?\d+$""")
 
         /** A prefix from address bytes and length; null for an out-of-range length. */
         fun of(addressBytes: ByteArray, prefixLength: Int): IpPrefix? {
