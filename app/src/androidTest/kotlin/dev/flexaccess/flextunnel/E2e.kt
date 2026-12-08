@@ -23,8 +23,10 @@ import kotlin.concurrent.thread
  * What scripts/e2e.sh hands the end-to-end tests, and what they share.
  *
  * The script runs three flextunnel servers on its machine, all with that
- * machine's loopback as their own, and passes in their ids and the
- * fingerprints of the authentication keys they prove (one key each):
+ * machine's loopback as their own, and passes in their ids, the
+ * fingerprints of the authentication keys they prove (one key each), and the
+ * client key they all authorize: its secret, and the authorized-keys entry
+ * flexaccess-keys printed for it:
  *  - [SITE] routes the fixture site's host alias [SITE_HOST] (a name only it
  *    resolves, so a page that loads came through it) and `localhost`;
  *  - [PLAIN] routes nothing: its loopback name still reaches its loopback;
@@ -76,6 +78,7 @@ object E2e {
     val plainFingerprint: String get() = args.getString("plainFingerprint")!!
     val cidrFingerprint: String get() = args.getString("cidrFingerprint")!!
     val authKey: String get() = args.getString("authKey")!!
+    val authorizedKey: String get() = args.getString("authorizedKey")!!
     val sitePort: Int get() = args.getString("sitePort")!!.toInt()
     val controlPort: Int get() = args.getString("controlPort")!!.toInt()
 
@@ -85,7 +88,7 @@ object E2e {
         "scripts/e2e.sh passes the servers",
         listOf(
             "siteNodeId", "plainNodeId", "cidrNodeId", "siteFingerprint", "plainFingerprint", "cidrFingerprint",
-            "authKey", "sitePort", "controlPort",
+            "authKey", "authorizedKey", "sitePort", "controlPort",
         ).all { args.getString(it) != null },
     )
 

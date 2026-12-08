@@ -1,5 +1,6 @@
 package dev.flexaccess.flextunnel
 
+import android.content.ClipboardManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
@@ -73,6 +74,27 @@ class ScreensE2eTest {
         val expected = "Flextunnel ${BuildConfig.VERSION_NAME} · core ${BuildConfig.FLEXTUNNEL_CORE_VERSION} · protocol $protocol · alpha"
         compose.onNodeWithTag("home").performScrollToNode(hasText(expected))
         compose.onNodeWithText(expected).assertExists()
+    }
+
+    /**
+     * The Keys screen copies exactly the authorized-keys entry flexaccess-keys
+     * printed for the client key, the one the servers authorize.
+     */
+    @Test
+    fun copyingAKeysEntryCopiesWhatTheServersAuthorize() {
+        E2e.reset(PLAIN)
+        val key = manager.authKeys.keys.value.single { it.authorizedKey == E2e.authorizedKey }
+        compose.onNodeWithTag("settings").performClick()
+        compose.onNodeWithTag("manageKeys").performClick()
+        compose.onNodeWithTag("keyActions-${key.id}").performClick()
+        compose.onNodeWithTag("copyAuthorizedKey").performClick()
+        compose.waitForIdle()
+        var copied: String? = null
+        E2e.runOnMain {
+            val clipboard = compose.activity.getSystemService(ClipboardManager::class.java)
+            copied = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+        }
+        assertEquals(E2e.authorizedKey, copied)
     }
 
     /**
