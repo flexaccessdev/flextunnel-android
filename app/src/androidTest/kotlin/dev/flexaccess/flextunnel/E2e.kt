@@ -25,7 +25,7 @@ import kotlin.concurrent.thread
  * The script runs three flextunnel servers on its machine, all with that
  * machine's loopback as their own, and passes in their ids, the
  * fingerprints of the authentication keys they prove (one key each), and the
- * client key they all authorize: its secret, and the authorized-keys entry
+ * client key they all authorize: its secret, and the public key ID
  * flexaccess-keys printed for it:
  *  - [SITE] routes the fixture site's host alias [SITE_HOST] (a name only it
  *    resolves, so a page that loads came through it) and `localhost`;
@@ -78,7 +78,7 @@ object E2e {
     val plainFingerprint: String get() = args.getString("plainFingerprint")!!
     val cidrFingerprint: String get() = args.getString("cidrFingerprint")!!
     val authKey: String get() = args.getString("authKey")!!
-    val authorizedKey: String get() = args.getString("authorizedKey")!!
+    val publicKeyId: String get() = args.getString("publicKeyId")!!
     val sitePort: Int get() = args.getString("sitePort")!!.toInt()
     val controlPort: Int get() = args.getString("controlPort")!!.toInt()
 
@@ -88,7 +88,7 @@ object E2e {
         "scripts/e2e.sh passes the servers",
         listOf(
             "siteNodeId", "plainNodeId", "cidrNodeId", "siteFingerprint", "plainFingerprint", "cidrFingerprint",
-            "authKey", "authorizedKey", "sitePort", "controlPort",
+            "authKey", "publicKeyId", "sitePort", "controlPort",
         ).all { args.getString(it) != null },
     )
 
@@ -111,11 +111,11 @@ object E2e {
         grantPermissions()
         stopAndWait()
         val keys = manager.authKeys
-        val entry = AuthKey.authorizedKey(authKey)
+        val publicKeyId = AuthKey.publicKeyId(authKey)
         // Each run's key is fresh, so a name of its own: no earlier run's key
         // (an interrupted run leaves the app installed) or the user's is in the way.
-        val key = keys.keys.value.firstOrNull { it.authorizedKey == entry }
-            ?: keys.add("e2e-${entry!!.takeLast(12)}", authKey).getOrThrow()
+        val key = keys.keys.value.firstOrNull { it.publicKeyId == publicKeyId }
+            ?: keys.add("e2e-${publicKeyId!!.takeLast(12)}", authKey).getOrThrow()
         val profiles = manager.profiles
         profiles.forwards.value.forEach { assertNull(profiles.deleteForward(it.id)) }
         profiles.destinations.value.forEach { assertNull(profiles.deleteDestination(it.id)) }

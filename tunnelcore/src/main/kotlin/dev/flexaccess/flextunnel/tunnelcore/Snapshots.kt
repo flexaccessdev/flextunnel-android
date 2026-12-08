@@ -113,7 +113,7 @@ object Snapshots {
             return "The server did not prove the key this fingerprint names. Check it against the fingerprint the server shows."
         }
         if (message.contains("public-key authentication failed")) {
-            return "The server refused this device's key. Put its authorized-keys entry on the server's authorized_keys file first."
+            return "The server refused this device's key. Add its public key ID to the server's authorized_clients file first."
         }
         return message
     }

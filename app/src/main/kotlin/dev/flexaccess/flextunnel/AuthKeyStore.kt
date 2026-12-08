@@ -14,12 +14,12 @@ import java.util.UUID
  * authenticate to every destination.
  *
  * The whole list persists as one JSON document in the [SecretStore] (names
- * ride along with the secrets; authorized-keys entries are never stored — each
+ * ride along with the secrets; public key IDs are never stored — each
  * is re-derived via the FFI on load).
  */
 class AuthKeyStore(private val secrets: SecretStore) {
-    /** One named keypair. `authorizedKey` is derived, not persisted. */
-    data class Key(val id: String, val name: String, val secret: String, val authorizedKey: String)
+    /** One named keypair. `publicKeyId` is derived, not persisted. */
+    data class Key(val id: String, val name: String, val secret: String, val publicKeyId: String)
 
     private val _keys = MutableStateFlow<List<Key>>(emptyList())
     val keys: StateFlow<List<Key>> = _keys.asStateFlow()
@@ -32,7 +32,7 @@ class AuthKeyStore(private val secrets: SecretStore) {
      */
     private var loadError: String? = null
 
-    /** Stored records whose authorized-keys entry didn't derive on load: preserved verbatim on every write. */
+    /** Stored records whose public key ID didn't derive on load: preserved verbatim on every write. */
     private val unreadable = ArrayList<JSONObject>()
 
     init {
@@ -49,18 +49,18 @@ class AuthKeyStore(private val secrets: SecretStore) {
                 loadError = "The stored key list couldn't be decoded. Keys can't be changed until it can be read."
             } else {
                 val stored = (0 until parsed.length()).mapNotNull { parsed.optJSONObject(it) }
-                // A record whose secret doesn't derive an entry is left out of
+                // A record whose secret doesn't derive a public key ID is left out of
                 // the view (it can't connect), but kept as stored and written back
                 // unchanged: the derivation goes through the native library, and a
                 // transient failure there must not delete a stored key.
                 val loaded = ArrayList<Key>()
                 for (obj in stored) {
                     val secret = obj.optString("secret", "")
-                    val authorizedKey = AuthKey.authorizedKey(secret)
-                    if (authorizedKey == null) {
+                    val publicKeyId = AuthKey.publicKeyId(secret)
+                    if (publicKeyId == null) {
                         unreadable += obj
                     } else {
-                        loaded += Key(obj.optString("id"), obj.optString("name", "Unnamed"), secret, authorizedKey)
+                        loaded += Key(obj.optString("id"), obj.optString("name", "Unnamed"), secret, publicKeyId)
                     }
                 }
                 _keys.value = loaded
@@ -82,12 +82,12 @@ class AuthKeyStore(private val secrets: SecretStore) {
             is Validated.Err -> return Result.failure(AuthKeyStoreException(r.message))
         }
         val secret = rawSecret.trim()
-        val authorizedKey = AuthKey.authorizedKey(secret)
+        val publicKeyId = AuthKey.publicKeyId(secret)
             ?: return Result.failure(AuthKeyStoreException("Not a valid secret key (expected mldsa87-sec:…)."))
-        _keys.value.firstOrNull { it.authorizedKey == authorizedKey }?.let {
+        _keys.value.firstOrNull { it.publicKeyId == publicKeyId }?.let {
             return Result.failure(AuthKeyStoreException("Key \"${it.name}\" already holds this secret."))
         }
-        val key = Key(UUID.randomUUID().toString(), name, secret, authorizedKey)
+        val key = Key(UUID.randomUUID().toString(), name, secret, publicKeyId)
         val previous = _keys.value
         _keys.value = previous + key
         persist()?.let {
