@@ -121,7 +121,7 @@ fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Un
                 }
                 TextButton(onClick = onKeys) { Text("Manage") }
             }
-            Footnote("Every destination's server must list this key's public half in its authorized keys.")
+            Footnote("Every destination's server must list this key's authorized-keys entry in its authorized_keys file.")
 
             SectionTitle("SOCKS5 proxy")
             Row(verticalAlignment = Alignment.CenterVertically) {

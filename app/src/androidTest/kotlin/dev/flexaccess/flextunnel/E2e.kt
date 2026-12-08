@@ -108,11 +108,11 @@ object E2e {
         grantPermissions()
         stopAndWait()
         val keys = manager.authKeys
-        val public = AuthKey.publicKey(authKey)
+        val entry = AuthKey.authorizedKey(authKey)
         // Each run's key is fresh, so a name of its own: no earlier run's key
         // (an interrupted run leaves the app installed) or the user's is in the way.
-        val key = keys.keys.value.firstOrNull { it.publicKey == public }
-            ?: keys.add("e2e-${public!!.takeLast(12)}", authKey).getOrThrow()
+        val key = keys.keys.value.firstOrNull { it.authorizedKey == entry }
+            ?: keys.add("e2e-${entry!!.takeLast(12)}", authKey).getOrThrow()
         val profiles = manager.profiles
         profiles.forwards.value.forEach { assertNull(profiles.deleteForward(it.id)) }
         profiles.destinations.value.forEach { assertNull(profiles.deleteDestination(it.id)) }

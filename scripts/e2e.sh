@@ -152,9 +152,9 @@ mkdir -p "$RUN/www" "$RUN/site-home" "$RUN/plain-home" "$RUN/cidr-home"
 chmod 700 "$RUN"
 cp scripts/e2e/fixtures/* "$RUN/www/"
 
-client=$("$keys" generate-auth-key --json flextunnel-android-e2e)
+client=$("$keys" generate-auth-key --json)
 client_secret=$(json_field private_key <<<"$client")
-json_field authorized_key <<<"$client" >"$RUN/authorized_keys"
+echo "$(json_field authorized_key <<<"$client") flextunnel-android-e2e" >"$RUN/authorized_keys"
 for server in site plain cidr; do
   "$flextunnel" generate-iroh-key -o "$RUN/$server.key" >/dev/null
   "$keys" generate-auth-key -o "$RUN/$server-auth.key" >/dev/null

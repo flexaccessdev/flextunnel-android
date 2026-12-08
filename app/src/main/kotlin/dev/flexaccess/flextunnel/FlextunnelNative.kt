@@ -28,16 +28,16 @@ object FlextunnelNative {
 
     /**
      * The protocol this library speaks. A client reaches a server only when it
-     * matches the server's `flextunnel --version` ("flextunnel 0.0.122
+     * matches the server's `flextunnel --version` ("flextunnel 0.0.124
      * (protocol 15)"), whatever the two core releases are; the footer shows it.
      */
     @JvmStatic external fun protocolVersion(): Int
 
-    /** `{"created":…,"public_key":"mldsa87-pub:…","secret_key":"mldsa87-sec:…"}`. */
+    /** `{"authorized_key":"mldsa87-sha384:…","created":…,"secret_key":"mldsa87-sec:…"}`. */
     @JvmStatic external fun generateClientKey(): String
 
-    /** The `mldsa87-pub:…` half of a secret key; throws for one that doesn't parse. */
-    @JvmStatic external fun clientPublicKey(secret: String): String
+    /** The authorized-keys entry (`mldsa87-sha384:…`) of a secret key; throws for one that doesn't parse. */
+    @JvmStatic external fun clientAuthorizedKey(secret: String): String
 
     /**
      * Validate the config, bind the SOCKS5 listener if `socks_port` is set (a
