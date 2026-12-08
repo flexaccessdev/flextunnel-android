@@ -154,13 +154,13 @@ cp scripts/e2e/fixtures/* "$RUN/www/"
 
 client=$("$keys" generate-auth-key --json)
 client_secret=$(json_field private_key <<<"$client")
-client_entry=$(json_field authorized_key <<<"$client")
-printf '%s flextunnel-android-e2e\n' "$client_entry" >"$RUN/authorized_keys"
+client_public_key_id=$(json_field public_key_id <<<"$client")
+printf '%s flextunnel-android-e2e\n' "$client_public_key_id" >"$RUN/authorized_clients"
 for server in site plain cidr; do
   "$flextunnel" generate-iroh-key -o "$RUN/$server.key" >/dev/null
   "$keys" generate-auth-key -o "$RUN/$server-auth.key" >/dev/null
-  printf 'secret_file = "%s"\nauth_key_file = "%s"\nauthorized_keys_file = "%s"\n' \
-    "$RUN/$server.key" "$RUN/$server-auth.key" "$RUN/authorized_keys" >"$RUN/$server.toml"
+  printf 'secret_file = "%s"\nauth_key_file = "%s"\nauthorized_clients_file = "%s"\n' \
+    "$RUN/$server.key" "$RUN/$server-auth.key" "$RUN/authorized_clients" >"$RUN/$server.toml"
 done
 node_id() { "$flextunnel" show-iroh-id -s "$RUN/$1.key" --json | json_field endpoint_id; }
 site_node_id=$(node_id site)
@@ -255,7 +255,7 @@ status=0
   "$arg.plainFingerprint=$plain_fingerprint" \
   "$arg.cidrFingerprint=$cidr_fingerprint" \
   "$arg.authKey=$client_secret" \
-  "$arg.authorizedKey=$client_entry" \
+  "$arg.publicKeyId=$client_public_key_id" \
   "$arg.sitePort=$site_port" \
   "$arg.controlPort=$control_port" \
   "$@" 9>&- || status=$?

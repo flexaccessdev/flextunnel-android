@@ -33,11 +33,11 @@ object FlextunnelNative {
      */
     @JvmStatic external fun protocolVersion(): Int
 
-    /** `{"authorized_key":"mldsa87-sha384:…","created":…,"secret_key":"mldsa87-sec:…"}`. */
+    /** `{"created":…,"public_key_id":"mldsa87-sha384:…","secret_key":"mldsa87-sec:…"}`. */
     @JvmStatic external fun generateClientKey(): String
 
-    /** The authorized-keys entry (`mldsa87-sha384:…`) of a secret key; throws for one that doesn't parse. */
-    @JvmStatic external fun clientAuthorizedKey(secret: String): String
+    /** The public key ID (`mldsa87-sha384:…`) of a secret key; throws for one that doesn't parse. */
+    @JvmStatic external fun clientPublicKeyId(secret: String): String
 
     /**
      * Validate the config, bind the SOCKS5 listener if `socks_port` is set (a
