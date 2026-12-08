@@ -154,7 +154,7 @@ fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Un
             OutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
-                label = { Text("Relay auth token (custom relays only)") },
+                label = { Text("Relay auth token (https:// relays only)") },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().testTag("relayToken"),
