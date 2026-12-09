@@ -35,6 +35,12 @@ object AuthKey {
      * The public key ID of `secret`, or why the core refuses it — which makes
      * this the validator for a pasted key. The core trims what it is handed.
      * Its own message is only read for which refusal it is, never shown.
+     *
+     * Every failure the native call reports counts as a refusal: the JNI
+     * throws one exception type with a message, so a fault of the library
+     * itself (AWS-LC failing to expand a well-formed seed, which every seed
+     * is) reads as [SecretKeyRefusal.MALFORMED]. [AuthKeyStore] would then
+     * leave that key out and drop it at its next write.
      */
     fun check(secret: String): Checked {
         if (secret.isEmpty()) return Checked.Refused(SecretKeyRefusal.MALFORMED)

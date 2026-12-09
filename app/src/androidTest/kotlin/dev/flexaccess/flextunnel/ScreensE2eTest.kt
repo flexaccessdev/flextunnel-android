@@ -106,6 +106,11 @@ class ScreensE2eTest {
     fun enteringAnExistingKeyRefusesAMistypedOneSayingSo() {
         E2e.reset(PLAIN)
         val before = manager.authKeys.keys.value
+        // A name no key has yet (ignoring case, as the list compares them): a
+        // taken one is refused before the secret is looked at.
+        val unused = { base: String ->
+            (0..before.size).map { "$base $it" }.first { name -> before.none { it.name.equals(name, ignoreCase = true) } }
+        }
         compose.onNodeWithTag("settings").performClick()
         compose.onNodeWithTag("manageKeys").performClick()
         val enter = { name: String, secret: String ->
@@ -119,15 +124,16 @@ class ScreensE2eTest {
 
         // The servers' client key with its last character, part of the checksum, changed.
         val last = if (E2e.authKey.last() == 'A') 'B' else 'A'
-        enter("mistyped", E2e.authKey.dropLast(1) + last)
+        enter(unused("mistyped"), E2e.authKey.dropLast(1) + last)
         assertError("The secret key's checksum does not match: check it for a mistyped character.")
         // Its public key ID is no secret key.
-        enter("not a key", E2e.publicKeyId)
+        enter(unused("not a key"), E2e.publicKeyId)
         assertError("Not a valid secret key (expected mldsa87-sec: and 48 more characters).")
-        assertEquals(before, manager.authKeys.keys.value)
+        // By id: a key's text holds its secret, which a failure here would print.
+        assertEquals(before.map { it.id }, manager.authKeys.keys.value.map { it.id })
 
         // The key itself is taken, down to being the one the list already holds.
-        enter("again", E2e.authKey)
+        enter(unused("again"), E2e.authKey)
         assertError("Key \"${before.single { it.publicKeyId == E2e.publicKeyId }.name}\" already holds this secret.")
     }
 
