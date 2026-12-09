@@ -15,7 +15,8 @@ import java.util.UUID
  *
  * The whole list persists as one JSON document in the [SecretStore] (names
  * ride along with the secrets; public key IDs are never stored — each
- * is re-derived via the FFI on load).
+ * is re-derived via the FFI on load). A stored secret the core refuses is not
+ * a key: it is left out, and gone from the store at the next write.
  */
 class AuthKeyStore(private val secrets: SecretStore) {
     /** One named keypair. `publicKeyId` is derived, not persisted. */
@@ -32,9 +33,6 @@ class AuthKeyStore(private val secrets: SecretStore) {
      */
     private var loadError: String? = null
 
-    /** Stored records whose public key ID didn't derive on load: preserved verbatim on every write. */
-    private val unreadable = ArrayList<JSONObject>()
-
     init {
         val json = try {
             secrets.get(KEY_LIST)
@@ -48,22 +46,14 @@ class AuthKeyStore(private val secrets: SecretStore) {
                 // Undecodable JSON is a load failure too, never an empty list.
                 loadError = "The stored key list couldn't be decoded. Keys can't be changed until it can be read."
             } else {
-                val stored = (0 until parsed.length()).mapNotNull { parsed.optJSONObject(it) }
-                // A record whose secret doesn't derive a public key ID is left out of
-                // the view (it can't connect), but kept as stored and written back
-                // unchanged: the derivation goes through the native library, and a
-                // transient failure there must not delete a stored key.
-                val loaded = ArrayList<Key>()
-                for (obj in stored) {
+                // A record whose secret the core refuses is not a key: drop it
+                // rather than carry one that can never connect.
+                _keys.value = (0 until parsed.length()).mapNotNull { parsed.optJSONObject(it) }.mapNotNull { obj ->
                     val secret = obj.optString("secret", "")
-                    val publicKeyId = AuthKey.publicKeyId(secret)
-                    if (publicKeyId == null) {
-                        unreadable += obj
-                    } else {
-                        loaded += Key(obj.optString("id"), obj.optString("name", "Unnamed"), secret, publicKeyId)
+                    (AuthKey.check(secret) as? AuthKey.Checked.Valid)?.let {
+                        Key(obj.optString("id"), obj.optString("name", "Unnamed"), secret, it.publicKeyId)
                     }
                 }
-                _keys.value = loaded
             }
         }
     }
@@ -72,7 +62,8 @@ class AuthKeyStore(private val secrets: SecretStore) {
 
     /**
      * Validate and add a key: the name is non-empty and unique (ignoring case)
-     * and the secret must parse. The same keypair twice under two names is an
+     * and the core must take the secret (a refusal says whether it was mistyped
+     * or is no secret key). The same keypair twice under two names is an
      * accidental re-add, not a use case. Returns the key, or an error message.
      */
     @Synchronized
@@ -82,8 +73,10 @@ class AuthKeyStore(private val secrets: SecretStore) {
             is Validated.Err -> return Result.failure(AuthKeyStoreException(r.message))
         }
         val secret = rawSecret.trim()
-        val publicKeyId = AuthKey.publicKeyId(secret)
-            ?: return Result.failure(AuthKeyStoreException("Not a valid secret key (expected mldsa87-sec:…)."))
+        val publicKeyId = when (val checked = AuthKey.check(secret)) {
+            is AuthKey.Checked.Valid -> checked.publicKeyId
+            is AuthKey.Checked.Refused -> return Result.failure(AuthKeyStoreException(checked.why.message))
+        }
         _keys.value.firstOrNull { it.publicKeyId == publicKeyId }?.let {
             return Result.failure(AuthKeyStoreException("Key \"${it.name}\" already holds this secret."))
         }
@@ -147,7 +140,6 @@ class AuthKeyStore(private val secrets: SecretStore) {
     private fun persist(): String? {
         loadError?.let { return it }
         val array = JSONArray()
-        unreadable.forEach { array.put(it) }
         _keys.value.forEach {
             array.put(JSONObject().put("id", it.id).put("name", it.name).put("secret", it.secret))
         }
