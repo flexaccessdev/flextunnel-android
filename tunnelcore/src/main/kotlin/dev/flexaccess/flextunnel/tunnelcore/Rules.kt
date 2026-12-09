@@ -281,4 +281,23 @@ object Rules {
             .distinct()
         return settings.copy(relayUrls = relays, excludeDirectPaths = excluded)
     }
+
+    /**
+     * The core's rules for a relay auth token (flexaccess-iroh's
+     * `RelayConfig::from_urls_with_token`): it is for custom relays only, and
+     * it is sent only over TLS, so with one every relay URL is `https://`,
+     * the one TLS scheme [settings] takes. [relayUrls] are as [settings]
+     * returns them. Returns the token trimmed, or null for none.
+     */
+    fun relayToken(raw: String?, relayUrls: List<String>): String? {
+        val token = raw?.trim().orEmpty()
+        if (token.isEmpty()) return null
+        if (relayUrls.isEmpty()) {
+            throw RuleException("A relay token is only for custom relays: add a relay URL, or clear the token.")
+        }
+        relayUrls.firstOrNull { runCatching { URI(it).scheme }.getOrNull() != "https" }?.let {
+            throw RuleException("A relay token is sent only over TLS, and $it is not an https:// relay: change the URL, or clear the token.")
+        }
+        return token
+    }
 }

@@ -115,6 +115,8 @@ skips, so a plain `./gradlew connectedAndroidTest` passes without them.
   the destination connected; Stop ends the session;
 - the QUIC address discovery switch is off-limits without custom relays, turns
   off with one, and reaches the session.
+- a relay token is refused with no custom relay, and with an `http://` relay
+  among them; with `https://` relays alone it is saved.
 - the direct-path settings: other VPNs kept off by default; an excluded entry
   that is no network is refused; the switch and the networks, normalized,
   reach the session.

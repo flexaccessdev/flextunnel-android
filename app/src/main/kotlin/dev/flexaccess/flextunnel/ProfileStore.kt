@@ -103,16 +103,16 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
     /** Save the session settings and the relay token (empty or null clears it). */
     @Synchronized
     fun saveSettings(settings: SessionSettings, relayToken: String?): String? {
-        val valid = try {
-            Rules.settings(settings, _forwards.value)
+        val valid: SessionSettings
+        val token: String?
+        try {
+            valid = Rules.settings(settings, _forwards.value)
+            token = Rules.relayToken(relayToken, valid.relayUrls)
         } catch (e: RuleException) {
             return e.message
         }
-        if (!relayToken.isNullOrBlank() && valid.relayUrls.isEmpty()) {
-            return "A relay token is only for custom relays: add a relay URL, or clear the token."
-        }
         try {
-            if (relayToken.isNullOrBlank()) secrets.remove(SECRET_RELAY_TOKEN) else secrets.put(SECRET_RELAY_TOKEN, relayToken.trim())
+            if (token == null) secrets.remove(SECRET_RELAY_TOKEN) else secrets.put(SECRET_RELAY_TOKEN, token)
         } catch (e: SecretStoreException) {
             return "Couldn't save the relay token: ${e.message}"
         }

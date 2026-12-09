@@ -35,6 +35,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -297,6 +298,37 @@ class ScreensE2eTest {
     }
 
     /**
+     * A relay token is sent only over TLS: Save refuses one with no custom
+     * relay, and one with an http:// relay among them, storing nothing. With
+     * https:// relays alone the token is saved.
+     */
+    @Test
+    fun aRelayTokenIsRefusedWithoutHttpsRelays() {
+        E2e.reset(PLAIN)
+        compose.onNodeWithTag("settings").performClick()
+        compose.onNodeWithTag("relayToken").performScrollTo().performTextInput("secret")
+        compose.onNodeWithTag("save").performClick()
+        assertError("A relay token is only for custom relays: add a relay URL, or clear the token.")
+
+        val relays = compose.onNodeWithTag("relayUrls")
+        relays.performScrollTo().performTextInput("$RELAY\n$PLAIN_RELAY")
+        compose.onNodeWithTag("save").performClick()
+        assertError(
+            "A relay token is sent only over TLS, and $PLAIN_RELAY is not an https:// relay: " +
+                "change the URL, or clear the token.",
+        )
+        assertNull(manager.profiles.relayToken())
+        assertEquals(emptyList<String>(), manager.profiles.settings.value.relayUrls)
+
+        relays.performScrollTo().performTextClearance()
+        relays.performTextInput(RELAY)
+        compose.onNodeWithTag("save").performClick()
+        compose.waitUntil(5_000) { exists("start") }
+        assertEquals("secret", manager.profiles.relayToken())
+        assertEquals(listOf(RELAY), manager.profiles.settings.value.relayUrls)
+    }
+
+    /**
      * The direct-path settings: other VPNs are kept off by default; an
      * excluded entry that is no network is refused, and the switch and the
      * networks, saved, reach the session's config normalized.
@@ -355,5 +387,6 @@ class ScreensE2eTest {
     private companion object {
         const val FORWARD_PORT = 18083
         const val RELAY = "https://relay.e2e.flextunnel.test"
+        const val PLAIN_RELAY = "http://plain.e2e.flextunnel.test"
     }
 }

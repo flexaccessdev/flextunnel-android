@@ -2,6 +2,7 @@ package dev.flexaccess.flextunnel.tunnelcore
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,6 +138,27 @@ class RulesTest {
         assertThrows(RuleException::class.java) {
             Rules.settings(SessionSettings(socksPort = 2222), listOf(PortForward("f", "", 2222, "h", 22)))
         }
+    }
+
+    /** As flexaccess-iroh's RelayConfig::from_urls_with_token: a token needs custom relays, every one over TLS. */
+    @Test fun aRelayTokenNeedsHttpsRelays() {
+        val https = listOf("https://relay.example/", "https://other.example/")
+        assertEquals("secret", Rules.relayToken(" secret ", https))
+        assertNull(Rules.relayToken(null, https))
+        assertNull(Rules.relayToken("  ", emptyList()))
+        // Without a token a plain-HTTP relay is fine: the relay connection then carries no secret.
+        assertNull(Rules.relayToken("", listOf("http://relay.example/")))
+        assertEquals(
+            "A relay token is only for custom relays: add a relay URL, or clear the token.",
+            assertThrows(RuleException::class.java) { Rules.relayToken("secret", emptyList()) }.message,
+        )
+        assertEquals(
+            "A relay token is sent only over TLS, and http://other.example/ is not an https:// relay: " +
+                "change the URL, or clear the token.",
+            assertThrows(RuleException::class.java) {
+                Rules.relayToken("secret", listOf("https://relay.example/", "http://other.example/"))
+            }.message,
+        )
     }
 
     /** As the core's DirectPaths::from_settings (endpoint.rs): networks or addresses, host bits dropped, mapped as IPv4. */
