@@ -77,10 +77,10 @@ fun KeysScreen(keys: List<AuthKeyStore.Key>, store: AuthKeyStore, onBack: () -> 
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
                 actions = {
                     Box {
-                        IconButton(onClick = { addMenu = true }) { Icon(Icons.Default.Add, contentDescription = "Add key") }
+                        IconButton(onClick = { addMenu = true }, modifier = Modifier.testTag("addKey")) { Icon(Icons.Default.Add, contentDescription = "Add key") }
                         DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                            DropdownMenuItem(text = { Text("Generate new key…") }, onClick = { addMenu = false; dialog = KeyDialog.Generate })
-                            DropdownMenuItem(text = { Text("Enter existing key…") }, onClick = { addMenu = false; dialog = KeyDialog.Import })
+                            DropdownMenuItem(text = { Text("Generate new key…") }, onClick = { addMenu = false; dialog = KeyDialog.Generate }, modifier = Modifier.testTag("generateKey"))
+                            DropdownMenuItem(text = { Text("Enter existing key…") }, onClick = { addMenu = false; dialog = KeyDialog.Import }, modifier = Modifier.testTag("enterExistingKey"))
                         }
                     }
                 },
@@ -174,14 +174,7 @@ fun KeysScreen(keys: List<AuthKeyStore.Key>, store: AuthKeyStore, onBack: () -> 
         )
     }
 
-    errorMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = { errorMessage = null },
-            title = { Text("Can't do that") },
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = { errorMessage = null }) { Text("OK") } },
-        )
-    }
+    ErrorDialog(errorMessage) { errorMessage = null }
 }
 
 private sealed interface KeyDialog {
@@ -269,18 +262,18 @@ private fun ImportDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> U
                     "Paste a secret key generated elsewhere — copied from another device, or by \"flexaccess-keys generate-auth-key\" — to reuse its identity.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("importKeyName"))
                 OutlinedTextField(
                     value = secret,
                     onValueChange = { secret = it },
                     label = { Text("mldsa87-sec:…") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("importKeySecret"),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(name, secret) }, enabled = name.isNotBlank() && secret.isNotBlank()) { Text("Add key") } },
+        confirmButton = { TextButton(onClick = { onConfirm(name, secret) }, enabled = name.isNotBlank() && secret.isNotBlank(), modifier = Modifier.testTag("importKey")) { Text("Add key") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

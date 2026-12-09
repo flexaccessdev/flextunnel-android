@@ -28,15 +28,19 @@ object FlextunnelNative {
 
     /**
      * The protocol this library speaks. A client reaches a server only when it
-     * matches the server's `flextunnel --version` ("flextunnel 0.0.126
+     * matches the server's `flextunnel --version` ("flextunnel 0.0.129
      * (protocol 15)"), whatever the two core releases are; the footer shows it.
      */
     @JvmStatic external fun protocolVersion(): Int
 
-    /** `{"created":…,"public_key_id":"mldsa87-sha384:…","secret_key":"mldsa87-sec:…"}`. */
+    /** `{"created":…,"public_key_id":"mldsa87-id:…","secret_key":"mldsa87-sec:…"}`. */
     @JvmStatic external fun generateClientKey(): String
 
-    /** The public key ID (`mldsa87-sha384:…`) of a secret key; throws for one that doesn't parse. */
+    /**
+     * The public key ID (`mldsa87-id:…`) of a secret key, trimmed first;
+     * throws for one the core refuses, saying "checksum does not match" for a
+     * mistyped one.
+     */
     @JvmStatic external fun clientPublicKeyId(secret: String): String
 
     /**

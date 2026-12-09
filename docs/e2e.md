@@ -55,8 +55,16 @@ loopback.
 They use the app as another app on the phone would — through its SOCKS5
 proxy on `127.0.0.1:1080` and its port forwards — and its screens. Each test
 sets up the destinations it needs (`E2e.reset`) and starts its own session.
-Without the arguments the script passes, every test skips, so a plain
-`./gradlew connectedAndroidTest` passes without servers.
+Without the arguments the script passes, every test that needs the servers
+skips, so a plain `./gradlew connectedAndroidTest` passes without them.
+
+`AuthKeyTest`, the key format of the linked core (no servers needed):
+- a generated secret key and its public key ID (`mldsa87-id:`) each end in a
+  checksum, and the secret derives the ID;
+- a secret with one character mistyped is refused as mistyped, and what is not
+  a secret key as malformed; the key list says which, and stores neither;
+- a stored secret the core refuses is left out of the key list and gone from
+  the store at the next write.
 
 `SocksE2eTest`, the SOCKS5 proxy (by name, as `socks5h://` sends it):
 - a destination connects on first use, not at start; its loopback name is its
@@ -92,6 +100,8 @@ Without the arguments the script passes, every test skips, so a plain
   relay alone, with no direct path.
 
 `ScreensE2eTest`, the screens (Compose test rule):
+- the Keys screen copies the public key ID the servers authorize, and refuses
+  a pasted secret key that is mistyped, or is no secret key, saying which;
 - the destination editor refuses a missing or malformed server key
   fingerprint and a name already taken, then saves;
 - "Fetch from server" says so when the server proves another key than the
