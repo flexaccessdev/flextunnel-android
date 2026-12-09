@@ -152,13 +152,13 @@ mkdir -p "$RUN/www" "$RUN/site-home" "$RUN/plain-home" "$RUN/cidr-home"
 chmod 700 "$RUN"
 cp scripts/e2e/fixtures/* "$RUN/www/"
 
-client=$("$keys" generate-auth-key --json)
+client=$("$keys" generate-client-key --json)
 client_secret=$(json_field private_key <<<"$client")
 client_public_key_id=$(json_field public_key_id <<<"$client")
 printf '%s flextunnel-android-e2e\n' "$client_public_key_id" >"$RUN/authorized_clients"
 for server in site plain cidr; do
   "$flextunnel" generate-iroh-key -o "$RUN/$server.key" >/dev/null
-  "$keys" generate-auth-key -o "$RUN/$server-auth.key" >/dev/null
+  "$keys" generate-server-key -o "$RUN/$server-auth.key" >/dev/null
   printf 'secret_file = "%s"\nauth_key_file = "%s"\nauthorized_clients_file = "%s"\n' \
     "$RUN/$server.key" "$RUN/$server-auth.key" "$RUN/authorized_clients" >"$RUN/$server.toml"
 done
@@ -166,7 +166,7 @@ node_id() { "$flextunnel" show-iroh-id -s "$RUN/$1.key" --json | json_field endp
 site_node_id=$(node_id site)
 plain_node_id=$(node_id plain)
 cidr_node_id=$(node_id cidr)
-fingerprint() { "$keys" show-auth-key --fingerprint --json --private-key-file "$RUN/$1-auth.key" | json_field fingerprint; }
+fingerprint() { "$keys" show-server-key --json --private-key-file "$RUN/$1-auth.key" | json_field fingerprint; }
 site_fingerprint=$(fingerprint site)
 plain_fingerprint=$(fingerprint plain)
 cidr_fingerprint=$(fingerprint cidr)
