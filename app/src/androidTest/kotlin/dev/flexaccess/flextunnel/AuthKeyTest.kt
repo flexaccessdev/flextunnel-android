@@ -1,7 +1,7 @@
 package dev.flexaccess.flextunnel
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import dev.flexaccess.flextunnel.AuthKey.Checked
+import dev.flexaccess.flextunnel.tunnelcore.SecretKeyCheck
 import dev.flexaccess.flextunnel.tunnelcore.SecretKeyRefusal
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,7 +16,8 @@ import org.junit.runner.RunWith
  * The key format as the linked core reads and writes it (`flexaccess-keys`):
  * a secret key and a public key ID each end in a checksum, so a mistyped
  * secret is refused when it is pasted — and told apart from something that
- * isn't a secret key at all. These need the native library and nothing else:
+ * isn't a secret key at all, by the core's own word for each. These need the
+ * native library and nothing else:
  * no servers, so they run without scripts/e2e.sh's arguments too.
  */
 @RunWith(AndroidJUnit4::class)
@@ -40,9 +41,9 @@ class AuthKeyTest {
         assertTrue(pair.publicKeyId, pair.publicKeyId.startsWith(ID_PREFIX))
         assertEquals(81, pair.publicKeyId.length)
 
-        assertEquals(Checked.Valid(pair.publicKeyId), AuthKey.check(pair.secretKey))
+        assertEquals(SecretKeyCheck.Valid(pair.publicKeyId), AuthKey.check(pair.secretKey))
         // The core trims what it is handed, as a pasted key needs.
-        assertEquals(Checked.Valid(pair.publicKeyId), AuthKey.check(" ${pair.secretKey}\n"))
+        assertEquals(SecretKeyCheck.Valid(pair.publicKeyId), AuthKey.check(" ${pair.secretKey}\n"))
     }
 
     /**
@@ -53,7 +54,7 @@ class AuthKeyTest {
     fun aMistypedSecretIsRefusedAsMistyped() {
         val secret = generate().secretKey
         for (offset in listOf(0, 20, 47)) {
-            assertEquals("offset $offset", Checked.Refused(SecretKeyRefusal.MISTYPED), AuthKey.check(mistyped(secret, offset)))
+            assertEquals("offset $offset", SecretKeyCheck.Refused(SecretKeyRefusal.MISTYPED), AuthKey.check(mistyped(secret, offset)))
         }
     }
 
@@ -71,7 +72,7 @@ class AuthKeyTest {
             pair.secretKey + "AAAA", SECRET_PREFIX + "!".repeat(48),
         )
         for (notKey in notKeys) {
-            assertEquals(notKey, Checked.Refused(SecretKeyRefusal.MALFORMED), AuthKey.check(notKey))
+            assertEquals(notKey, SecretKeyCheck.Refused(SecretKeyRefusal.MALFORMED), AuthKey.check(notKey))
         }
     }
 
@@ -124,6 +125,47 @@ class AuthKeyTest {
         assertEquals(1, written.length())
         assertEquals("tablet", written.getJSONObject(0).getString("name"))
         assertFalse("no checksum" in written.toString())
+    }
+
+    /**
+     * A check that failed says nothing about the record it was for, which
+     * may be a key: it is left out, the keys that did check stay usable, and
+     * no write goes over what is stored.
+     */
+    @Test
+    fun aFailedCheckLeavesTheStoredListAsItIs() {
+        val (kept, other) = generate() to generate()
+        val record = { id: String, name: String, secret: String -> JSONObject().put("id", id).put("name", name).put("secret", secret) }
+        val stored = JSONArray().put(record("1", "phone", kept.secretKey)).put(record("2", "tablet", other.secretKey)).toString()
+        val secrets = MemorySecretStore()
+        secrets.put(KEY_LIST, stored)
+
+        // The key library fails on the second record, a key like the first.
+        val store = AuthKeyStore(secrets) { secret ->
+            if (secret == other.secretKey) SecretKeyCheck.failed("could not read the secret key") else AuthKey.check(secret)
+        }
+        assertEquals(listOf(AuthKeyStore.Key("1", "phone", kept.secretKey, kept.publicKeyId)), store.keys.value)
+        val refused = "Couldn't read the whole key list: a stored key could not be checked (could not read the secret key). " +
+            "Keys can't be changed until it can be read."
+        assertEquals(refused, store.add("laptop", generate().secretKey).exceptionOrNull()?.message)
+        assertEquals(refused, store.rename("1", "handset"))
+        assertEquals(refused, store.delete("1"))
+        assertEquals(listOf("phone"), store.keys.value.map { it.name })
+        assertEquals(stored, secrets.get(KEY_LIST))
+
+        // Read again once the library works, both keys are there.
+        assertEquals(listOf(kept.publicKeyId, other.publicKeyId), AuthKeyStore(secrets).keys.value.map { it.publicKeyId })
+    }
+
+    /** A pasted key whose check failed is not added, and is not called invalid. */
+    @Test
+    fun aKeyWhoseCheckFailedIsNotAdded() {
+        val secrets = MemorySecretStore()
+        val store = AuthKeyStore(secrets) { SecretKeyCheck.failed("could not read the secret key") }
+        val message = store.add("phone", generate().secretKey).exceptionOrNull()?.message
+        assertEquals("The key could not be checked: could not read the secret key.", message)
+        assertTrue(store.keys.value.isEmpty())
+        assertNull(secrets.get(KEY_LIST))
     }
 
     private class MemorySecretStore : SecretStore {
