@@ -62,9 +62,12 @@ skips, so a plain `./gradlew connectedAndroidTest` passes without them.
 - a generated secret key and its public key ID (`mldsa87-id:`) each end in a
   checksum, and the secret derives the ID;
 - a secret with one character mistyped is refused as mistyped, and what is not
-  a secret key as malformed; the key list says which, and stores neither;
+  a secret key as malformed, by the core's own word for each; the key list
+  says which, and stores neither;
 - a stored secret the core refuses is left out of the key list and gone from
-  the store at the next write.
+  the store at the next write;
+- a check that failed is no refusal: the stored list is left as it is, with no
+  write over it, and a pasted key is not added.
 
 `SocksE2eTest`, the SOCKS5 proxy (by name, as `socks5h://` sends it):
 - a destination connects on first use, not at start; its loopback name is its

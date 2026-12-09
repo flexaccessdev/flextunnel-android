@@ -1,6 +1,6 @@
 package dev.flexaccess.flextunnel
 
-import dev.flexaccess.flextunnel.tunnelcore.SecretKeyRefusal
+import dev.flexaccess.flextunnel.tunnelcore.SecretKeyCheck
 import org.json.JSONObject
 
 /**
@@ -16,12 +16,6 @@ import org.json.JSONObject
 object AuthKey {
     data class Keypair(val secretKey: String, val publicKeyId: String)
 
-    /** What the core makes of a secret key: its public key ID, or why it refuses it. */
-    sealed interface Checked {
-        data class Valid(val publicKeyId: String) : Checked
-        data class Refused(val why: SecretKeyRefusal) : Checked
-    }
-
     /** A fresh ML-DSA-87 keypair; null only if the system RNG failed. */
     fun generate(): Keypair? {
         val obj = runCatching { JSONObject(FlextunnelNative.generateClientKey()) }.getOrNull() ?: return null
@@ -32,22 +26,17 @@ object AuthKey {
     }
 
     /**
-     * The public key ID of `secret`, or why the core refuses it — which makes
-     * this the validator for a pasted key. The core trims what it is handed.
-     * Its own message is only read for which refusal it is, never shown.
-     *
-     * Every failure the native call reports counts as a refusal: the JNI
-     * throws one exception type with a message, so a fault of the library
-     * itself (AWS-LC failing to expand a well-formed seed, which every seed
-     * is) reads as [SecretKeyRefusal.MALFORMED]. [AuthKeyStore] would then
-     * leave that key out and drop it at its next write.
+     * What the core makes of `secret`, which it trims first: its public key
+     * ID, or which refusal it gets — that makes this the validator for a
+     * pasted key. The core says which; nothing is read out of a message. A
+     * check that itself failed (the native call threw: the key library on a
+     * well-formed key, or it came back with nothing) is
+     * [SecretKeyCheck.Failed], never a refusal, so a stored key is not taken
+     * for something that is no key.
      */
-    fun check(secret: String): Checked {
-        if (secret.isEmpty()) return Checked.Refused(SecretKeyRefusal.MALFORMED)
-        return try {
-            Checked.Valid(FlextunnelNative.clientPublicKeyId(secret))
-        } catch (e: IllegalStateException) {
-            Checked.Refused(SecretKeyRefusal.of(e.message))
-        }
+    fun check(secret: String): SecretKeyCheck = try {
+        SecretKeyCheck.decode(FlextunnelNative.clientPublicKeyId(secret))
+    } catch (e: RuntimeException) {
+        SecretKeyCheck.failed(e.message)
     }
 }
