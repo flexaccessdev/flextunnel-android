@@ -83,7 +83,8 @@ esac
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
-# Downloads release asset $3 of GitHub repo $1 at tag $2 to $4, once.
+# Downloads release asset $3 of GitHub repo $1 at tag $2, a gzipped binary,
+# and unpacks it to $4, once.
 download_release_binary() {
   local repo=$1 tag=$2 asset=$3 dest=$4 digest tmp actual
   [ -x "$dest" ] && return
@@ -102,8 +103,11 @@ print(assets[0].get("digest") or "" if assets else "")' "$asset") ||
   actual=$(sha256 "$tmp")
   [ "$actual" = "${digest#sha256:}" ] ||
     { rm -f "$tmp"; die "$asset from $repo $tag: sha256 $actual, release says ${digest#sha256:}"; }
-  chmod +x "$tmp"
-  mv "$tmp" "$dest"
+  gunzip -c "$tmp" >"$tmp.bin" ||
+    { rm -f "$tmp" "$tmp.bin"; die "could not decompress $asset from $repo $tag"; }
+  rm -f "$tmp"
+  chmod +x "$tmp.bin"
+  mv "$tmp.bin" "$dest"
 }
 
 # The flexaccess-keys tag a flextunnel Cargo.lock (on stdin) resolves: the key
@@ -121,13 +125,13 @@ else
   tag=$(sed -n 's/^flextunnel\.releaseTag=//p' gradle.properties)
   [ -n "$tag" ] || die 'no flextunnel.releaseTag in gradle.properties'
   flextunnel=$RELEASES_ROOT/flextunnel-$tag/flextunnel
-  download_release_binary flexaccessdev/flextunnel "$tag" "flextunnel-$platform" "$flextunnel"
+  download_release_binary flexaccessdev/flextunnel "$tag" "flextunnel-$platform.gz" "$flextunnel"
   keys_tag=$(curl -fsSL "https://raw.githubusercontent.com/flexaccessdev/flextunnel/$tag/Cargo.lock" |
     keys_tag_of) || die "could not read Cargo.lock at flextunnel $tag"
 fi
 [ -n "$keys_tag" ] || die 'could not find the flexaccess-keys tag in the flextunnel Cargo.lock'
 keys=$RELEASES_ROOT/flexaccess-keys-$keys_tag/flexaccess-keys
-download_release_binary flexaccessdev/flexaccess-keys "$keys_tag" "flexaccess-keys-$platform" "$keys"
+download_release_binary flexaccessdev/flexaccess-keys "$keys_tag" "flexaccess-keys-$platform.gz" "$keys"
 
 json_field() { uv run --no-project python -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 

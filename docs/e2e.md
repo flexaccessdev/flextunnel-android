@@ -30,10 +30,10 @@ One run at a time: a second one, while the first is going, stops at once
 
 The servers and the app speak one protocol version and keep no backward
 compatibility, so the servers are the release of the tag the app's
-libflextunnel comes from: `flextunnel-<os>-<arch>` (linux-amd64, linux-arm64 or
-macos-arm64), and `flexaccess-keys` at the tag that release's `Cargo.lock`
+libflextunnel comes from: `flextunnel-<os>-<arch>.gz` (linux-amd64, linux-arm64
+or macos-arm64), and `flexaccess-keys` at the tag that release's `Cargo.lock`
 resolves (it comes in through flexaccess-iroh). Each is downloaded once per tag into `build/e2e/releases` and checked
-against the sha256 digest GitHub reports for the asset. With
+against the sha256 digest GitHub reports for the asset, then unpacked. With
 `FLEXTUNNEL_LOCAL_JNILIBS=1` the app links the local core build, so the servers
 are built from the sibling `../flextunnel` working tree instead (into
 `build/e2e/tools`, which needs cargo).
