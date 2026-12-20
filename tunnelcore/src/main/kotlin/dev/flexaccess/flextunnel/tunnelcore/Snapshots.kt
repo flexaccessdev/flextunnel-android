@@ -13,7 +13,17 @@ data class DestinationStatus(
     val failedAttempts: Int,
     val nextAttemptSecs: Long?,
     val lastError: String?,
-)
+    /**
+     * Whether the server serves its own loopback, which the destination's
+     * loopback name reaches: false when it turned it off and refuses the name.
+     * Read with the server's routes on each connection and kept while idle;
+     * null until a connection has read them.
+     */
+    val serverImplicitLoopback: Boolean?,
+) {
+    /** The server is known to refuse this destination's loopback name. */
+    val loopbackRefused: Boolean get() = serverImplicitLoopback == false
+}
 
 /** One forward in `forwardStatuses`' JSON. */
 data class ForwardStatus(
@@ -53,6 +63,7 @@ object Snapshots {
                 failedAttempts = d.optInt("failed_attempts"),
                 nextAttemptSecs = d.optLongOrNull("next_attempt_secs"),
                 lastError = d.optStringOrNull("last_error"),
+                serverImplicitLoopback = d.optBooleanOrNull("server_implicit_loopback"),
             )
         }
     }
@@ -122,3 +133,5 @@ object Snapshots {
 private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key)) null else optLong(key)
 
 private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key)) null else optString(key)
+
+private fun JSONObject.optBooleanOrNull(key: String): Boolean? = if (isNull(key)) null else optBoolean(key)

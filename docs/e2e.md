@@ -48,7 +48,7 @@ loopback.
 | --- | --- | --- |
 | `site` | `e2e.flextunnel.test` (a host alias for `127.0.0.1`), `*.e2e.flextunnel.test`, `localhost` | A name only it resolves: a page that loads came through it. `localhost` is answered on the device too, so a fallback would show. Can be stopped. |
 | `plain` | nothing | Reached by its loopback name `plain.localhost.flextunnel.internal`. Never stopped: the tests reach the control endpoint through it. |
-| `cidr` | `203.0.113.0/24` (TEST-NET-3) | Logs each stream's target, so a test can see an address in the range arrive. Can be stopped. |
+| `cidr` | `203.0.113.0/24` (TEST-NET-3) | Logs each stream's target, so a test can see an address in the range arrive. Turns its implicit loopback off, so it refuses its loopback name. Can be stopped. |
 
 ## The tests
 
@@ -113,6 +113,9 @@ skips, so a plain `./gradlew connectedAndroidTest` passes without them.
 - the forward editor refuses a host no destination routes; a forward to a
   loopback name serves once Start is tapped, the rows showing it listening and
   the destination connected; Stop ends the session;
+- a destination whose server turned its loopback off is marked on its home
+  screen row once a connection has read the server's routes, and one whose
+  server serves it is not;
 - the QUIC address discovery switch is off-limits without custom relays, turns
   off with one, and reaches the session.
 - the direct-path settings: other VPNs kept off by default; an excluded entry

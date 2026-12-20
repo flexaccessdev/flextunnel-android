@@ -32,7 +32,8 @@ import kotlin.concurrent.thread
  *    resolves, so a page that loads came through it) and `localhost`;
  *  - [PLAIN] routes nothing: its loopback name still reaches its loopback;
  *  - [CIDR] routes [CIDR_RANGE] (TEST-NET-3, which nothing answers) and logs
- *    each stream's target.
+ *    each stream's target. It turns its implicit loopback off, so it refuses
+ *    its loopback name.
  * The fixture site listens on that loopback at [sitePort]. A control endpoint
  * there, at [controlPort], stops and restarts [SITE] and [CIDR] and serves
  * their logs; the device cannot see that machine's loopback, so the tests
