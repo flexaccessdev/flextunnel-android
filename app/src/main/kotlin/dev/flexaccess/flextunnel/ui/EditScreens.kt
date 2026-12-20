@@ -128,7 +128,10 @@ fun DestinationEditScreen(manager: SessionManager, id: String?, onDone: () -> Un
 
     FormScaffold(if (existing == null) "Add destination" else "Edit destination", onBack = onDone, onSave = { save() }) {
         Field(name, { name = it }, "Name (one DNS label, e.g. machine1)", "name")
-        Footnote("Reach the server's own ports as ${(name.ifBlank { "<name>" }).lowercase()}.localhost.flextunnel.internal.")
+        Footnote(
+            "Reach the server's own ports as ${(name.ifBlank { "<name>" }).lowercase()}.localhost.flextunnel.internal, " +
+                "unless the server turns its loopback off.",
+        )
         Field(nodeId, { nodeId = it.trim() }, "Server node id", "nodeId")
         Field(fingerprint, { fingerprint = it.trim() }, "Server key fingerprint (SHA384:…)", "fingerprint", monospace = true)
         Footnote(
