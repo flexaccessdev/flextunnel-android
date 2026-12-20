@@ -74,9 +74,16 @@ class FfiJsonTest {
         val status = Snapshots.status(
             """{"idle_timeout_secs":300,"destinations":[{"name":"m1","server_node_id":"x","state":"backoff",
             "connected_secs":null,"open_streams":0,"waiting":2,"client_node_id":null,"failed_attempts":3,
-            "next_attempt_secs":7,"last_error":"timed out","routed_domains":[],"routed_cidrs":[],"relay_urls":[]}]}""",
+            "next_attempt_secs":7,"last_error":"timed out","routed_domains":[],"routed_cidrs":[],"relay_urls":[],
+            "server_implicit_loopback":null}]}""",
         )
-        assertEquals(DestinationStatus("m1", "backoff", null, 0, 2, 3, 7, "timed out"), status.single())
+        assertEquals(DestinationStatus("m1", "backoff", null, 0, 2, 3, 7, "timed out", null), status.single())
+        val refused = Snapshots.status(
+            """{"destinations":[{"name":"m1","state":"connected","server_implicit_loopback":false},
+            {"name":"m2","state":"connected","server_implicit_loopback":true}]}""",
+        )
+        assertEquals(listOf(false, true), refused.map { it.serverImplicitLoopback })
+        assertEquals(listOf(true, false), refused.map { it.loopbackRefused })
         val fwd = Snapshots.forwardStatuses("""{"forwards":[{"id":"f","state":"failed","error":"in use","active":0,"last_conn_error":null}]}""")
         assertEquals(ForwardStatus("f", "failed", "in use", 0, null), fwd.single())
         val path = Snapshots.connPath(

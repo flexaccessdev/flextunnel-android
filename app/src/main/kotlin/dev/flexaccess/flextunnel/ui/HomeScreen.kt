@@ -253,6 +253,14 @@ private fun DestinationRow(destination: Destination, status: DestinationStatus?,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("destinationState-${destination.name}"),
             )
+            if (status?.loopbackRefused == true) {
+                Text(
+                    "${destination.loopbackHost}: server: not allowed",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("loopbackRefused-${destination.name}"),
+                )
+            }
         }
         if (status?.state == "connected") {
             IconButton(onClick = onPath) { Icon(Icons.Default.Route, contentDescription = "Connection path of ${destination.name}") }

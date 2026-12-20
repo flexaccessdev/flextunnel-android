@@ -25,11 +25,13 @@ import dev.flexaccess.flextunnel.E2e.PLAIN
 import dev.flexaccess.flextunnel.E2e.SITE
 import dev.flexaccess.flextunnel.E2e.assertAnswered
 import dev.flexaccess.flextunnel.E2e.clientStatus
+import dev.flexaccess.flextunnel.E2e.get
 import dev.flexaccess.flextunnel.E2e.getLocal
 import dev.flexaccess.flextunnel.E2e.loopback
 import dev.flexaccess.flextunnel.E2e.manager
 import dev.flexaccess.flextunnel.E2e.retry
 import dev.flexaccess.flextunnel.E2e.sitePort
+import dev.flexaccess.flextunnel.E2e.socks
 import dev.flexaccess.flextunnel.E2e.stopAndWait
 import org.json.JSONObject
 import org.junit.After
@@ -248,6 +250,29 @@ class ScreensE2eTest {
 
         compose.onNodeWithTag("stop").performClick()
         compose.waitUntil(20_000) { text("sessionState") == "Off" }
+    }
+
+    /**
+     * A server that turned its implicit loopback off refuses its
+     * destination's loopback name. Until a connection has read the server's
+     * routes the app can't know it; once one has, the destination's row on
+     * the home screen says so. A server that serves its loopback gets no mark.
+     */
+    @Test
+    fun aRefusedLoopbackNameIsMarkedOnceItsServerHasBeenRead() {
+        E2e.reset(PLAIN, CIDR)
+        compose.onNodeWithTag("start").performClick()
+        compose.waitUntil(20_000) { text("sessionState") == "On" }
+        assertFalse(exists("loopbackRefused-$CIDR"))
+
+        val refused = runCatching { socks(loopback(CIDR), sitePort).close() }.exceptionOrNull()
+        assertTrue("expected a refused CONNECT, got $refused", refused is E2e.SocksRefused)
+        compose.waitUntil(10_000) { exists("loopbackRefused-$CIDR") }
+        assertEquals("${loopback(CIDR)}: server: not allowed", text("loopbackRefused-$CIDR"))
+
+        retry(CONNECT_TIMEOUT) { assertAnswered(HOME_TEXT, get(loopback(PLAIN), sitePort)) }
+        compose.waitUntil(10_000) { text("destinationState-$PLAIN").startsWith("Connected") }
+        assertFalse(exists("loopbackRefused-$PLAIN"))
     }
 
     /**

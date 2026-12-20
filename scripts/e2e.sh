@@ -140,14 +140,15 @@ json_field() { uv run --no-project python -c 'import json, sys; print(json.load(
 # Three servers, each with its own identity, authentication key (which the
 # client pins by its fingerprint) and HOME (its lock and duplicate-id blocklist
 # stay scratch files), all authorizing one fresh client key, and all with this
-# machine's loopback as their own:
+# machine's loopback as their own (cidr refuses to serve it):
 #   - site: routes the fixture site's host alias `e2e.flextunnel.test` (a name
 #     only it resolves, so a page that loads came through it) and `localhost`
 #     (which the device also answers directly, so a fallback would show);
 #   - plain: routes nothing; reached by its loopback name. Never stopped, it
 #     carries the tests' calls to the control endpoint;
 #   - cidr: routes TEST-NET-3 and logs each stream's target, so a test can see
-#     an address in the range arrive.
+#     an address in the range arrive. It turns its implicit loopback off, so
+#     its destination's loopback name is refused and the app marks it.
 # site and cidr belong to the control endpoint (scripts/e2e/control.py), so a
 # test can stop and restart them.
 
@@ -180,7 +181,7 @@ routed_domains = ["e2e.flextunnel.test", "*.e2e.flextunnel.test", "localhost"]
 [host_aliases]
 "e2e.flextunnel.test" = "127.0.0.1"
 TOML
-echo 'routed_cidrs = ["203.0.113.0/24"]' >>"$RUN/cidr.toml"
+printf 'routed_cidrs = ["203.0.113.0/24"]\nallow_implicit_loopback = false\n' >>"$RUN/cidr.toml"
 
 # Free loopback ports for the site and the control endpoint.
 read -r site_port control_port < <(uv run --no-project python -c '
