@@ -123,9 +123,45 @@ class RulesTest {
         assertThrows(RuleException::class.java) { Rules.forward(ssh.copy(remoteHost = "example.com"), emptyList(), settings, listOf(m1)) }
         assertThrows(RuleException::class.java) { Rules.forward(ssh.copy(localPort = 1080), emptyList(), settings, listOf(m1)) }
         assertThrows(RuleException::class.java) { Rules.forward(ssh.copy(id = "f2"), listOf(ssh), settings, listOf(m1)) }
-        // A disabled forward may share a port; only enabled ones bind.
-        Rules.forward(ssh.copy(id = "f2", enabled = false), listOf(ssh), settings, listOf(m1))
+        // Switched off, a forward still has its port, on either side.
+        assertThrows(RuleException::class.java) { Rules.forward(ssh.copy(id = "f2", enabled = false), listOf(ssh), settings, listOf(m1)) }
+        assertThrows(RuleException::class.java) { Rules.forward(ssh.copy(id = "f2"), listOf(ssh.copy(enabled = false)), settings, listOf(m1)) }
+        assertThrows(RuleException::class.java) { Rules.forward(ssh.copy(localPort = 1080, enabled = false), emptyList(), settings, listOf(m1)) }
+        assertThrows(RuleException::class.java) { Rules.settings(settings.copy(socksPort = 2222), listOf(ssh.copy(enabled = false))) }
         Rules.forward(ssh.copy(localPort = 1080), emptyList(), settings.copy(socksEnabled = false), listOf(m1))
+    }
+
+    @Test fun aTakenPortNamesItsForwardAndDestinationAndAFreePort() {
+        val settings = SessionSettings(socksEnabled = true, socksPort = 2223)
+        val ssh = PortForward("f1", "ssh", 2222, "m1.localhost.flextunnel.internal", 22, enabled = false)
+        val gone = PortForward("f2", "", 2224, "gone.example", 80)
+        fun collision(port: Int) = Rules.portCollision(port, listOf(ssh, gone), settings, listOf(m1))
+        assertEquals(PortCollision("Port 2222 is already used by forward \"ssh\" via m1.", 2225), collision(2222))
+        assertEquals("Port 2223 is already used by the SOCKS5 proxy.", collision(2223)?.message)
+        assertEquals("Port 2224 is already used by forward \"gone.example:80\".", collision(2224)?.message)
+        assertEquals(null, collision(2225))
+
+        val edges = listOf(80, 65534, 65535).map { gone.copy(id = "$it", localPort = it) }
+        fun free(port: Int) = Rules.portCollision(port, edges, settings, listOf(m1))?.freePort
+        assertEquals(1024, free(80))
+        assertEquals(65533, free(65535))
+    }
+
+    /** The destination named is the one the core would pick: the narrowest rule wins, whatever the order. */
+    @Test fun theNarrowestRulePicksTheDestination() {
+        val all = m1.copy(name = "all", routedDomains = listOf("*", "*.example"), routedCidrs = listOf("10.0.0.0/8"))
+        val one = m1.copy(name = "one", routedDomains = listOf("*.corp.example", "db.example"), routedCidrs = listOf("10.1.0.0/16"))
+        for (ds in listOf(listOf(all, one), listOf(one, all))) {
+            fun name(host: String) = Rules.destinationFor(host, ds)?.name
+            assertEquals("one", name("a.corp.example"))
+            assertEquals("one", name("db.example"))
+            assertEquals("all", name("corp.example"))
+            assertEquals("all", name("other.test"))
+            assertEquals("one", name("10.1.2.3"))
+            assertEquals("all", name("10.2.2.3"))
+            assertEquals(null, name("11.1.2.3"))
+            assertEquals("all", name("all.localhost.flextunnel.internal"))
+        }
     }
 
     @Test fun settingsCheckThePortAndRelays() {

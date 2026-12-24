@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -238,6 +239,16 @@ class ScreensE2eTest {
         compose.onNodeWithTag("save").performClick()
         compose.waitUntil(5_000) { exists("start") }
         val forward = manager.profiles.forwards.value.single()
+
+        // Its local port is its own: another forward is told so at the field,
+        // and can take the port offered instead.
+        compose.onNodeWithTag("add-Port forwards").performClick()
+        compose.onNodeWithTag("localPort").performTextInput("$FORWARD_PORT")
+        compose.onNodeWithTag("useFreePort").performClick()
+        compose.waitUntil(5_000) { !exists("useFreePort") }
+        assertEquals("${FORWARD_PORT + 1}", text("localPort"))
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitUntil(5_000) { exists("start") }
 
         compose.onNodeWithTag("start").performClick()
         compose.waitUntil(20_000) { text("sessionState") == "On" }

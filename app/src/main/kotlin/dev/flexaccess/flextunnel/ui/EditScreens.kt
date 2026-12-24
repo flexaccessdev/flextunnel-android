@@ -81,6 +81,7 @@ private fun Field(
     singleLine: Boolean = true,
     enabled: Boolean = true,
     monospace: Boolean = false,
+    problem: String? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -90,6 +91,8 @@ private fun Field(
         enabled = enabled,
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 2,
+        isError = problem != null,
+        supportingText = problem?.let { { Text(it, modifier = Modifier.testTag("$tag-problem")) } },
         keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
         modifier = Modifier.fillMaxWidth().testTag(tag),
     )
@@ -203,6 +206,8 @@ fun DestinationEditScreen(manager: SessionManager, id: String?, onDone: () -> Un
 fun ForwardEditScreen(manager: SessionManager, id: String?, onDone: () -> Unit) {
     val existing = remember(id) { id?.let { i -> manager.profiles.forwards.value.firstOrNull { it.id == i } } }
     val destinations by manager.profiles.destinations.collectAsStateWithLifecycle()
+    val forwards by manager.profiles.forwards.collectAsStateWithLifecycle()
+    val settings by manager.profiles.settings.collectAsStateWithLifecycle()
     var label by rememberSaveable { mutableStateOf(existing?.label ?: "") }
     var localPort by rememberSaveable { mutableStateOf(existing?.localPort?.toString() ?: "") }
     var remoteHost by rememberSaveable { mutableStateOf(existing?.remoteHost ?: "") }
@@ -233,7 +238,18 @@ fun ForwardEditScreen(manager: SessionManager, id: String?, onDone: () -> Unit) 
 
     FormScaffold(if (existing == null) "Add port forward" else "Edit port forward", onBack = onDone, onSave = { save() }) {
         Field(label, { label = it }, "Label (optional)", "label")
-        Field(localPort, { localPort = it.filter(Char::isDigit) }, "Local port (127.0.0.1 and ::1)", "localPort", number = true)
+        // Said at its field, before the rest is filled in: the services of
+        // several destinations tend to want the same local port.
+        val collision = localPort.toIntOrNull()?.takeIf { it in 1..65535 }?.let { port ->
+            Rules.portCollision(port, forwards.filter { it.id != id }, settings, destinations)
+        }
+        Field(
+            localPort, { localPort = it.filter(Char::isDigit) }, "Local port (127.0.0.1 and ::1)", "localPort",
+            number = true, problem = collision?.message,
+        )
+        collision?.freePort?.let { free ->
+            AssistChip(onClick = { localPort = "$free" }, label = { Text("Use $free") }, modifier = Modifier.testTag("useFreePort"))
+        }
         Field(remoteHost, { remoteHost = it.trim() }, "Remote host", "remoteHost")
         if (destinations.isNotEmpty()) {
             Footnote("A server's own ports:")
