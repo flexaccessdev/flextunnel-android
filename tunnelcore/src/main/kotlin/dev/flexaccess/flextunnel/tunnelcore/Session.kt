@@ -81,6 +81,13 @@ data class PortForward(
 }
 
 /**
+ * A local port something else of the client's already has: the [message] to
+ * show, and the next port nothing has, to offer instead. Whether another app
+ * holds that one is only known once the forward listens.
+ */
+data class PortCollision(val message: String, val freePort: Int?)
+
+/**
  * Session-wide settings. The SOCKS5 proxy listens on `127.0.0.1:[socksPort]`
  * — a fixed port, so a browser or extension configured once keeps working —
  * while [socksEnabled]; the port must be free when the session starts.

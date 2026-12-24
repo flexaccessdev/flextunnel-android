@@ -194,27 +194,37 @@ object Rules {
         return port
     }
 
+    /** Whether some destination routes [host]. */
+    fun routes(host: String, destinations: List<Destination>): Boolean = destinationFor(host, destinations) != null
+
     /**
-     * Whether some destination routes [host] — the core's precedence without
-     * the ranking: a loopback name, then an exact domain, a `*.suffix` (not
-     * its bare apex), `*`, or for an address literal a routed network.
+     * The destination that routes [host], by the core's precedence: a loopback
+     * name, then an exact domain, the longest `*.suffix` (not its bare apex),
+     * `*`, or for an address literal the narrowest routed network. Null when
+     * none does.
      */
-    fun routes(host: String, destinations: List<Destination>): Boolean {
+    fun destinationFor(host: String, destinations: List<Destination>): Destination? {
         val h = host.trim().lowercase().removeSuffix(".")
-        if (destinations.any { h == it.loopbackHost }) return true
-        if (isReserved(h)) return false
+        destinations.firstOrNull { h == it.loopbackHost }?.let { return it }
+        if (isReserved(h)) return null
         val address = IpLiteral.parse(h.removePrefix("[").removeSuffix("]"))
-        if (address != null) {
-            return destinations.any { d ->
-                d.routedCidrs.any { runCatching { cidrRule(it) }.getOrNull()?.containsAddress(address) == true }
-            }
-        }
-        return destinations.any { d ->
-            d.routedDomains.any { raw ->
+        // How closely one destination's rules match; no two match equally.
+        fun specificity(d: Destination): Int? = if (address != null) {
+            d.routedCidrs.mapNotNull { raw ->
+                runCatching { cidrRule(raw) }.getOrNull()?.takeIf { it.containsAddress(address) }?.prefixLength
+            }.maxOrNull()
+        } else {
+            d.routedDomains.mapNotNull { raw ->
                 val rule = domainKey(raw)
-                rule == "*" || rule == h || (rule.startsWith("*.") && h.endsWith(rule.substring(1)))
-            }
+                when {
+                    rule == h -> Int.MAX_VALUE
+                    rule == "*" -> 0
+                    rule.startsWith("*.") && h.endsWith(rule.substring(1)) -> rule.length
+                    else -> null
+                }
+            }.maxOrNull()
         }
+        return destinations.mapNotNull { d -> specificity(d)?.let { it to d } }.maxByOrNull { it.first }?.second
     }
 
     /**
@@ -227,9 +237,43 @@ object Rules {
         forwards.filter { routes(it.remoteHost, destinations) }
 
     /**
-     * Normalize [forward] and check it against [others] and the session: an
-     * enabled forward's local port is unique among the enabled ones and not
-     * the SOCKS5 port, and its host is routed by a destination.
+     * What already has local port [port]: the SOCKS5 proxy while it is on, or
+     * one of the [others], whichever destination it goes through and whether
+     * or not it is switched on. Null when nothing does.
+     */
+    fun portCollision(
+        port: Int,
+        others: List<PortForward>,
+        settings: SessionSettings,
+        destinations: List<Destination>,
+    ): PortCollision? {
+        fun taken(p: Int) = (settings.socksEnabled && settings.socksPort == p) || others.any { it.localPort == p }
+        if (!taken(port)) return null
+        val owner = if (settings.socksEnabled && settings.socksPort == port) {
+            "the SOCKS5 proxy"
+        } else {
+            describe(others.first { it.localPort == port }, destinations)
+        }
+        // The next one up, else the nearest below; never one below 1024, which apps can't bind.
+        val free = (maxOf(port + 1, 1024)..65535).firstOrNull { !taken(it) }
+            ?: (port - 1 downTo 1024).firstOrNull { !taken(it) }
+        return PortCollision("Port $port is already used by $owner.", free)
+    }
+
+    /**
+     * [forward] by name, with the destination that routes it: several
+     * destinations often have a forward for the same service.
+     */
+    private fun describe(forward: PortForward, destinations: List<Destination>): String {
+        val name = forward.label.ifEmpty { "${forward.remoteHost}:${forward.remotePort}" }
+        val via = destinationFor(forward.remoteHost, destinations)?.let { " via ${it.name}" } ?: ""
+        return "forward \"$name\"$via"
+    }
+
+    /**
+     * Normalize [forward] and check it against [others] and the session: its
+     * local port is its own (see [portCollision]), and its host is routed by a
+     * destination.
      */
     fun forward(
         forward: PortForward,
@@ -245,13 +289,7 @@ object Rules {
         if (forward.localPort !in 1..65535 || forward.remotePort !in 1..65535) {
             throw RuleException("Ports must be from 1 to 65535.")
         }
-        if (forward.enabled) {
-            others.firstOrNull { it.enabled && it.localPort == forward.localPort }
-                ?.let { throw RuleException("Local port ${forward.localPort} is already used by ${it.label.ifEmpty { "another forward" }}.") }
-            if (settings.socksEnabled && settings.socksPort == forward.localPort) {
-                throw RuleException("Local port ${forward.localPort} is the SOCKS5 proxy's port.")
-            }
-        }
+        portCollision(forward.localPort, others, settings, destinations)?.let { throw RuleException(it.message) }
         if (!routes(host, destinations)) {
             throw RuleException("No destination routes $host. Use <name>.${Destination.LOOPBACK_SUFFIX} for a server's own ports, or add the host to a destination's routes.")
         }
@@ -259,14 +297,14 @@ object Rules {
     }
 
     /**
-     * The session settings: a valid SOCKS5 port no enabled forward holds,
+     * The session settings: a valid SOCKS5 port no forward has,
      * http(s) relay URLs, and excluded direct paths that are networks or
      * addresses (normalized, duplicates dropped).
      */
     fun settings(settings: SessionSettings, forwards: List<PortForward>): SessionSettings {
         if (settings.socksPort !in 1..65535) throw RuleException("SOCKS5 port must be from 1 to 65535.")
         if (settings.socksEnabled) {
-            forwards.firstOrNull { it.enabled && it.localPort == settings.socksPort }
+            forwards.firstOrNull { it.localPort == settings.socksPort }
                 ?.let { throw RuleException("Port ${settings.socksPort} is used by forward ${it.label.ifEmpty { it.remoteHost }}.") }
         }
         val relays = settings.relayUrls.map { it.trim() }.filter { it.isNotEmpty() }
