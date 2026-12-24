@@ -252,11 +252,18 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
      * on load ([Rules.routedForwards]) must not come back once a destination
      * makes their host routed again. Forwards that can't be read stay as they are.
      * A hidden forward that [next] routes shows again switched off: the
-     * destination may be another server than the one it was for.
+     * destination may be another server than the one it was for. With its port
+     * taken meanwhile, nothing is saved.
      */
     private fun writeDestinations(next: List<Destination>): String? {
         refusal(ProfilePart.DESTINATIONS)?.let { return it }
         val (routed, hidden) = hiddenForwards.partition { Rules.routes(it.remoteHost, next) }
+        for (forward in routed) {
+            Rules.portCollision(forward.localPort, _forwards.value, _settings.value, next)?.let {
+                return "This brings back the hidden forward ${forward.label.ifEmpty { "to ${forward.remoteHost}" }}, but " +
+                    "${it.message.replaceFirstChar(Char::lowercase)} Free that port first."
+            }
+        }
         val forwards = _forwards.value + routed.map { it.copy(enabled = false) }
         val edit = prefs.edit().putString(KEY_DESTINATIONS, json(next.map { it.toJson() } + keptDestinations))
         if (ProfilePart.FORWARDS !in refused) edit.putString(KEY_FORWARDS, forwardsJson(forwards, hidden))

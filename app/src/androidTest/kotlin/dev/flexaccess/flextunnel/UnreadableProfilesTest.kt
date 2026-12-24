@@ -164,6 +164,31 @@ class UnreadableProfilesTest {
         assertEquals(off, load().forwards.value)
     }
 
+    /** A destination whose hidden forward's port was taken meanwhile isn't saved until the port is free. */
+    @Test
+    fun aDestinationWhoseHiddenForwardCollidesIsNotSaved() {
+        store("destinations", "[${destination("home").toJson()}, ${destination("lab").toJson().apply { remove("server_fingerprint") }}]")
+        store("forwards", "[${forward("lab").toJson()}]")
+        val store = load()
+        assertNull(store.saveForward(forward("home")))
+        val before = stored("destinations") to stored("forwards")
+        assertEquals(
+            "This brings back the hidden forward to lab.localhost.flextunnel.internal, but port 18090 is already used by " +
+                "forward \"home.localhost.flextunnel.internal:22\" via home. Free that port first.",
+            store.saveDestination(destination("lab")),
+        )
+        assertEquals(before, stored("destinations") to stored("forwards"))
+        assertEquals(listOf("home"), store.destinations.value.map { it.name })
+
+        // The proxy's port counts too.
+        assertNull(store.deleteForward("home"))
+        assertNull(store.saveSettings(SessionSettings(socksPort = 18090), ""))
+        assertNotNull(store.saveDestination(destination("lab")))
+        assertNull(store.saveSettings(SessionSettings(), ""))
+        assertNull(store.saveDestination(destination("lab")))
+        assertEquals(listOf(forward("lab").copy(enabled = false)), store.forwards.value)
+    }
+
     /** Android's parser takes a list with an element missing: the store still loads, and keeps the rest. */
     @Test
     fun aListWithAMissingElementLoads() {

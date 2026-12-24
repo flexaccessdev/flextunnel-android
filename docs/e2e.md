@@ -76,7 +76,8 @@ preference files of its own):
   user discards them;
 - an entry that can't be read is written back as it was, and so is a forward
   whose destination is one, which shows again switched off once a new
-  destination routes it;
+  destination routes it; with its local port taken meanwhile, that destination
+  is not saved;
 - a relay token that can't be decrypted fails a start with custom relays, and
   stays until it is replaced or removed in Settings, which changing the relays
   requires;
