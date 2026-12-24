@@ -22,6 +22,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -63,7 +64,10 @@ fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Un
     var socksEnabled by rememberSaveable { mutableStateOf(saved.socksEnabled) }
     var socksPort by rememberSaveable { mutableStateOf(saved.socksPort.toString()) }
     var relays by rememberSaveable { mutableStateOf(saved.relayUrls.joinToString("\n")) }
-    var token by rememberSaveable { mutableStateOf(manager.profiles.relayToken() ?: "") }
+    val savedToken = remember { runCatching { manager.profiles.relayToken() } }
+    var token by rememberSaveable { mutableStateOf(savedToken.getOrNull() ?: "") }
+    // A saved token that can't be read is left alone until it is replaced or removed.
+    var keepSavedToken by rememberSaveable { mutableStateOf(savedToken.isFailure) }
     var quicAddrDiscovery by rememberSaveable { mutableStateOf(saved.relayQuicAddrDiscovery) }
     var excludeVpnPaths by rememberSaveable { mutableStateOf(saved.excludeVpnPaths) }
     var excludedNetworks by rememberSaveable { mutableStateOf(saved.excludeDirectPaths.joinToString("\n")) }
@@ -89,7 +93,7 @@ fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Un
         // The restart rides with the write: leaving the screen mid-save cancels
         // this coroutine, never a saved change's restart.
         val message = withContext(Dispatchers.IO) {
-            manager.profiles.saveSettings(settings, token).also { if (it == null) manager.restartIfRunning() }
+            manager.profiles.saveSettings(settings, token.takeUnless { keepSavedToken && it.isBlank() }).also { if (it == null) manager.restartIfRunning() }
         }
         if (message != null) error = message else onDone()
     }
@@ -159,6 +163,13 @@ fun SettingsScreen(manager: SessionManager, onKeys: () -> Unit, onDone: () -> Un
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().testTag("relayToken"),
             )
+            if (keepSavedToken) {
+                Footnote(
+                    "The saved token couldn't be read. Enter it again or remove it; left empty, it stays as it is.",
+                    MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = { keepSavedToken = false }, modifier = Modifier.testTag("removeRelayToken")) { Text("Remove saved token") }
+            }
             // As save parses it: a field of separators only is the default relays.
             val customRelays = Rules.splitRules(relays).isNotEmpty()
             // The whole row toggles, so TalkBack names the switch by its label.
