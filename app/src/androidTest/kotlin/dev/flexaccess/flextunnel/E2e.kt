@@ -119,9 +119,10 @@ object E2e {
         val key = keys.keys.value.firstOrNull { it.publicKeyId == publicKeyId }
             ?: keys.add("e2e-${publicKeyId.takeLast(12)}", authKey).getOrThrow()
         val profiles = manager.profiles
+        profiles.unreadable.value.forEach { assertNull(profiles.discardUnreadable(it.part)) }
         profiles.forwards.value.forEach { assertNull(profiles.deleteForward(it.id)) }
         profiles.destinations.value.forEach { assertNull(profiles.deleteDestination(it.id)) }
-        assertNull(profiles.saveSettings(settings(SessionSettings(socksPort = SOCKS_PORT, authKeyId = key.id)), null))
+        assertNull(profiles.saveSettings(settings(SessionSettings(socksPort = SOCKS_PORT, authKeyId = key.id)), ""))
         names.forEach { assertNull(profiles.saveDestination(destination(it))) }
     }
 
@@ -318,7 +319,7 @@ object E2e {
                         runCatching {
                             client.use { c ->
                                 val reader = c.getInputStream().bufferedReader()
-                                while (!reader.readLine().isNullOrEmpty()) Unit
+                                while (!reader.readLine().isNullOrEmpty()) {}
                                 c.getOutputStream().write("HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\n$DIRECT_TEXT\n".toByteArray())
                             }
                         }

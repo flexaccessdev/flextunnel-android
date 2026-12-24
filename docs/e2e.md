@@ -69,6 +69,20 @@ skips, so a plain `./gradlew connectedAndroidTest` passes without them.
 - a check that failed is no refusal: the stored list is left as it is, with no
   write over it, and a pasted key is not added.
 
+`UnreadableProfilesTest`, saved data that can't be read (no servers needed; over
+preference files of its own):
+- destinations, forwards or settings that can't be read at all refuse every
+  change to them and are still there after a change to the others, until the
+  user discards them;
+- an entry that can't be read is written back as it was, and so is a forward
+  whose destination is one, which shows again switched off once a new
+  destination routes it; with its local port taken meanwhile, that destination
+  is not saved;
+- a relay token that can't be decrypted fails a start with custom relays, and
+  stays until it is replaced or removed in Settings, which changing the relays
+  requires;
+- the home screen says what couldn't be read, and discards it once confirmed.
+
 `SocksE2eTest`, the SOCKS5 proxy (by name, as `socks5h://` sends it):
 - a destination connects on first use, not at start; its loopback name is its
   server's loopback, whatever that server routes; two destinations connect side

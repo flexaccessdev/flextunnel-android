@@ -17,8 +17,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -28,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +49,7 @@ import dev.flexaccess.flextunnel.BuildConfig
 import dev.flexaccess.flextunnel.FlextunnelNative
 import dev.flexaccess.flextunnel.SessionManager
 import dev.flexaccess.flextunnel.SessionState
+import dev.flexaccess.flextunnel.Unreadable
 import dev.flexaccess.flextunnel.tunnelcore.Destination
 import dev.flexaccess.flextunnel.tunnelcore.DestinationStatus
 import dev.flexaccess.flextunnel.tunnelcore.ForwardStatus
@@ -72,6 +76,8 @@ fun HomeScreen(
     val forwardStatus by manager.forwardStatus.collectAsStateWithLifecycle()
     val forwardError by manager.forwardError.collectAsStateWithLifecycle()
     val keys by manager.authKeys.keys.collectAsStateWithLifecycle()
+    val unreadable by manager.profiles.unreadable.collectAsStateWithLifecycle()
+    var discarding by remember { mutableStateOf<Unreadable?>(null) }
     var pathFor by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -92,6 +98,7 @@ fun HomeScreen(
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).testTag("home"), contentPadding = ScreenPadding) {
+            items(unreadable, key = { "u" + it.part }) { UnreadableCard(it, onDiscard = { discarding = it }) }
             item {
                 SessionCard(
                     state = state,
@@ -155,7 +162,42 @@ fun HomeScreen(
     }
 
     pathFor?.let { name -> ConnPathSheet(manager, name, onDismiss = { pathFor = null }) }
+    discarding?.let { part ->
+        AlertDialog(
+            onDismissRequest = { discarding = null },
+            title = { Text("Discard the saved ${part.part.title}?") },
+            text = { Text(part.confirmDiscard) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        discarding = null
+                        scope.launch { error = withContext(Dispatchers.IO) { manager.profiles.discardUnreadable(part.part) } }
+                    },
+                    modifier = Modifier.testTag("confirmDiscard"),
+                ) { Text("Discard") }
+            },
+            dismissButton = { TextButton(onClick = { discarding = null }) { Text("Cancel") } },
+        )
+    }
     ErrorDialog(error) { error = null }
+}
+
+/** Something saved that couldn't be read: it stays as it is until the user discards it. */
+@Composable
+private fun UnreadableCard(unreadable: Unreadable, onDiscard: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                unreadable.message,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("unreadable-${unreadable.part}"),
+            )
+            TextButton(onClick = onDiscard, modifier = Modifier.testTag("discard-${unreadable.part}")) { Text("Discard…") }
+        }
+    }
 }
 
 @Composable

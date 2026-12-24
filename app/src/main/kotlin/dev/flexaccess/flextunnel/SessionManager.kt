@@ -94,7 +94,7 @@ class SessionManager(private val context: Context) {
             serverNodeId.trim(),
             serverFingerprint.trim(),
             profiles.settings.value,
-            profiles.relayToken(),
+            relayToken(),
         )
         val json = try {
             FlextunnelNative.fetchServerRoutes(request)
@@ -109,7 +109,20 @@ class SessionManager(private val context: Context) {
         val destinations = profiles.destinations.value
         if (destinations.isEmpty()) return Result.failure(IllegalStateException("Add a destination first."))
         val key = selectedSecret() ?: return Result.failure(IllegalStateException(NO_KEY))
-        return Result.success(FfiJson.config(key, profiles.settings.value, profiles.relayToken(), destinations))
+        return runCatching { FfiJson.config(key, profiles.settings.value, relayToken(), destinations) }
+    }
+
+    /**
+     * The token for the custom relays, if any. One that can't be read fails
+     * what needs it, saying so, rather than have the relays refuse the session.
+     */
+    private fun relayToken(): String? {
+        if (profiles.settings.value.relayUrls.isEmpty()) return null
+        return try {
+            profiles.relayToken()
+        } catch (e: SecretStoreException) {
+            throw IllegalStateException("The saved relay token couldn't be read. Enter it again in Settings, or remove it.", e)
+        }
     }
 
     internal fun forwardsJson(): String = FfiJson.forwards(profiles.forwards.value)
