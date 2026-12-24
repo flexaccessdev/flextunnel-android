@@ -147,6 +147,34 @@ class UnreadableProfilesTest {
         assertEquals(emptyList<Unreadable>(), store.unreadable.value)
     }
 
+    /**
+     * A destination added in an unreadable one's place may be another server:
+     * a hidden forward it routes shows at once, switched off, and is still off
+     * after a reload.
+     */
+    @Test
+    fun aHiddenForwardANewDestinationRoutesComesBackSwitchedOff() {
+        store("destinations", "[${destination("lab").toJson().apply { remove("server_fingerprint") }}]")
+        store("forwards", "[${forward("lab").toJson()}]")
+        val store = load()
+        assertEquals(emptyList<PortForward>(), store.forwards.value)
+        assertNull(store.saveDestination(destination("office").copy(name = "lab")))
+        val off = listOf(forward("lab").copy(enabled = false))
+        assertEquals(off, store.forwards.value)
+        assertEquals(off, load().forwards.value)
+    }
+
+    /** Android's parser takes a list with an element missing: the store still loads, and keeps the rest. */
+    @Test
+    fun aListWithAMissingElementLoads() {
+        store("destinations", "[${destination("home").toJson()},,]")
+        val store = load()
+        assertEquals(listOf("home"), store.destinations.value.map { it.name })
+        assertEquals(listOf(ProfilePart.DESTINATIONS), store.unreadable.value.map { it.part })
+        assertNull(store.saveDestination(destination("office")))
+        assertEquals(listOf("home", "office"), load().destinations.value.map { it.name })
+    }
+
     /** A relay token that can't be decrypted is no missing one: it fails what needs it, and stays until replaced or removed. */
     @Test
     fun aRelayTokenThatCannotBeReadIsKept() {
@@ -162,14 +190,15 @@ class UnreadableProfilesTest {
         assertThrows(SecretStoreException::class.java) { manager.profiles.relayToken() }
         val failure = manager.buildConfig().exceptionOrNull()?.message
         assertTrue("$failure", failure!!.startsWith("The saved relay token couldn't be read."))
-        // Saved with nothing entered: kept, then without custom relays: not needed.
+        // Kept for the relays it was saved with, never for others.
+        assertNotNull(manager.profiles.saveSettings(settings.copy(relayUrls = listOf("https://other.e2e.flextunnel.test")), null))
+        assertNotNull(manager.profiles.saveSettings(settings.copy(relayUrls = emptyList()), null))
+        assertEquals(listOf(RELAY), manager.profiles.settings.value.relayUrls)
+        // Saved with nothing entered: kept.
         val saves = AtomicInteger()
         show { SettingsScreen(manager, onKeys = {}, onDone = { saves.incrementAndGet() }) }
         compose.onNodeWithTag("save").performClick()
         compose.waitUntil(5_000) { saves.get() == 1 }
-        assertEquals("damaged", secrets.getString("relay-token", null))
-        assertNull(manager.profiles.saveSettings(settings.copy(relayUrls = emptyList()), null))
-        assertTrue(manager.buildConfig().isSuccess)
         assertEquals("damaged", secrets.getString("relay-token", null))
 
         // Removed on the screen, it goes with the save.

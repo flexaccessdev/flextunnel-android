@@ -196,7 +196,10 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
     @Synchronized
     fun deleteForward(id: String): String? = writeForwards(_forwards.value.filter { it.id != id })
 
-    /** Save the session settings and the relay token: blank clears it, null leaves the stored one as it is. */
+    /**
+     * Save the session settings and the relay token: blank clears it. Null leaves a
+     * stored one that can't be read as it is, for the relays it was saved with only.
+     */
     @Synchronized
     fun saveSettings(settings: SessionSettings, relayToken: String?): String? {
         // Before the token is written, not only with the settings.
@@ -208,6 +211,9 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
         }
         if (!relayToken.isNullOrBlank() && valid.relayUrls.isEmpty()) {
             return "A relay token is only for custom relays: add a relay URL, or clear the token."
+        }
+        if (relayToken == null && valid.relayUrls != _settings.value.relayUrls) {
+            return "The saved relay token couldn't be read. Enter it again or remove it before changing the relays."
         }
         try {
             when {
@@ -245,29 +251,36 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
      * The forwards go with the destinations, in one commit: the ones left out
      * on load ([Rules.routedForwards]) must not come back once a destination
      * makes their host routed again. Forwards that can't be read stay as they are.
+     * A hidden forward that [next] routes shows again switched off: the
+     * destination may be another server than the one it was for.
      */
     private fun writeDestinations(next: List<Destination>): String? {
         refusal(ProfilePart.DESTINATIONS)?.let { return it }
+        val (routed, hidden) = hiddenForwards.partition { Rules.routes(it.remoteHost, next) }
+        val forwards = _forwards.value + routed.map { it.copy(enabled = false) }
         val edit = prefs.edit().putString(KEY_DESTINATIONS, json(next.map { it.toJson() } + keptDestinations))
-        if (ProfilePart.FORWARDS !in refused) edit.putString(KEY_FORWARDS, forwardsJson(_forwards.value))
+        if (ProfilePart.FORWARDS !in refused) edit.putString(KEY_FORWARDS, forwardsJson(forwards, hidden))
         if (!edit.commit()) {
             return "Couldn't save the destinations."
         }
         _destinations.value = next
+        _forwards.value = forwards
+        hiddenForwards = hidden
+        _unreadable.value = findUnreadable()
         return null
     }
 
     private fun writeForwards(next: List<PortForward>): String? {
         refusal(ProfilePart.FORWARDS)?.let { return it }
-        if (!prefs.edit().putString(KEY_FORWARDS, forwardsJson(next)).commit()) {
+        if (!prefs.edit().putString(KEY_FORWARDS, forwardsJson(next, hiddenForwards)).commit()) {
             return "Couldn't save the forwards."
         }
         _forwards.value = next
         return null
     }
 
-    private fun forwardsJson(shown: List<PortForward>): String =
-        json((shown + hiddenForwards).map { it.toJson() } + keptForwards)
+    private fun forwardsJson(shown: List<PortForward>, hidden: List<PortForward>): String =
+        json((shown + hidden).map { it.toJson() } + keptForwards)
 
     private fun json(entries: List<Any>): String = JSONArray(entries).toString()
 
@@ -280,7 +293,8 @@ class ProfileStore(context: Context, private val secrets: SecretStore) {
         }
         val unread = ArrayList<Any>()
         val read = (0 until array.length()).mapNotNull { i ->
-            val entry = array.get(i)
+            // An element missing altogether (`[a,,b]`), which Android's parser takes, is null.
+            val entry = array.opt(i) ?: JSONObject.NULL
             runCatching { parse(entry as JSONObject) }.getOrElse {
                 unread += entry
                 null
