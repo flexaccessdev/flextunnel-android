@@ -1,6 +1,7 @@
 package dev.flexaccess.flextunnel
 
 import android.content.Context
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -14,6 +15,7 @@ import dev.flexaccess.flextunnel.E2e.SITE_HOST
 import dev.flexaccess.flextunnel.E2e.SOCKS_PORT
 import dev.flexaccess.flextunnel.E2e.assertAnswered
 import dev.flexaccess.flextunnel.E2e.clientStatus
+import dev.flexaccess.flextunnel.E2e.destinationState
 import dev.flexaccess.flextunnel.E2e.getLocal
 import dev.flexaccess.flextunnel.E2e.getUntil
 import dev.flexaccess.flextunnel.E2e.loopback
@@ -24,6 +26,7 @@ import dev.flexaccess.flextunnel.E2e.sitePort
 import dev.flexaccess.flextunnel.E2e.startAndWait
 import dev.flexaccess.flextunnel.E2e.stopAndWait
 import dev.flexaccess.flextunnel.E2e.waitFor
+import dev.flexaccess.flextunnel.E2e.waitForDestinationState
 import dev.flexaccess.flextunnel.tunnelcore.PortForward
 import org.json.JSONArray
 import org.json.JSONObject
@@ -294,6 +297,27 @@ class SessionE2eTest {
         getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
         val last = paths()
         assertTrue("paths: $last", last.isNotEmpty() && last.all { it.kind == "relay" } && last.any { it.selected })
+    }
+
+    /**
+     * With no screen of the app showing, a connection nothing uses is kept for
+     * a brief absence, closes after a minute (five on screen), and the next
+     * request connects again.
+     */
+    @Test
+    fun inTheBackgroundAnUnusedConnectionClosesAfterAMinute() {
+        E2e.reset(PLAIN)
+        startAndWait()
+        getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
+
+        activity!!.moveToState(Lifecycle.State.CREATED)
+        Thread.sleep(40_000)
+        assertEquals("after 40 s", "connected", destinationState(PLAIN))
+        waitForDestinationState(PLAIN, "idle", timeoutMs = 40_000)
+        getUntil(loopback(PLAIN), sitePort, "/", HOME_TEXT)
+
+        // Closing the activity from off screen takes the scenario 45 s.
+        activity!!.moveToState(Lifecycle.State.RESUMED)
     }
 
     private fun hold(host: String, port: Int) = ServerSocket().apply {

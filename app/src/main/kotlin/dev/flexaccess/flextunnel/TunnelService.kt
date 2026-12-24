@@ -35,9 +35,10 @@ import java.util.concurrent.RejectedExecutionException
  * reports to [SessionManager]; the UI talks to it only through there.
  *
  * Alongside the handle it keeps: the default-network callback
- * (`setNetworkAvailable`), the app's visibility (`setBackground`: the
- * heartbeat slows while no screen of the app is showing), and a Wi-Fi
- * MulticastLock for iroh's mDNS discovery of servers on the same LAN.
+ * (`setNetworkAvailable`), the app's visibility (`setBackground`: while no
+ * screen of the app is showing, the heartbeat slows and a connection with no
+ * stream open closes after 60 s unused), and a Wi-Fi MulticastLock for iroh's
+ * mDNS discovery of servers on the same LAN.
  */
 class TunnelService : Service() {
     private val session = Executors.newSingleThreadExecutor { Thread(it, "flextunnel-session") }

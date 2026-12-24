@@ -2,7 +2,7 @@
 
 `scripts/e2e.sh` runs the app's session for real: on the development emulator,
 against throwaway flextunnel servers on the machine that runs the script. A full
-run takes about two and a half minutes.
+run takes about five minutes.
 
 ```sh
 export ANDROID_ADB_SERVER_PORT=15037 ADB_SERIAL=emulator-5554
@@ -97,10 +97,12 @@ skips, so a plain `./gradlew connectedAndroidTest` passes without them.
   after a destination of that name is added again and the store reloaded;
 - a server's routes are fetched with no session, and refused from a server
   that proves another key than the fingerprint given;
-- custom relays, with QUIC address discovery off or on, reach the session.
+- custom relays, with QUIC address discovery off or on, reach the session;
 - excluded direct paths reach the core: a server first reached on a direct
   path with nothing excluded is, with every network excluded, reached over the
-  relay alone, with no direct path.
+  relay alone, with no direct path;
+- with no screen of the app showing, a connection nothing uses is still up
+  after 40 s, closes after a minute, and the next request connects again.
 
 `ScreensE2eTest`, the screens (Compose test rule):
 - the Keys screen copies the public key ID the servers authorize, and refuses
