@@ -65,7 +65,8 @@ scripts/e2e.sh        # end to end against throwaway servers (docs/e2e.md)
 
 Release builds: `scripts/build-release-apk.sh` (signed APK, `--bundle` for an AAB).
 The manual release workflow (`.github/workflows/release.yml`) tags
-`v<flextunnel.versionName>` and publishes the unsigned release APK; while the
+`v<flextunnel.versionName>` and publishes the unsigned release APK. It runs no
+tests, so run them first (`.github/workflows/ci.yml`, by hand, does). While the
 app is alpha every release is a GitHub **prerelease** titled
 `Alpha Android v<version>` (`Alpha (branch) Android v<version>` off `main`).
 
